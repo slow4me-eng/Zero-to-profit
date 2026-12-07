@@ -60,6 +60,8 @@ refresh();setInterval(refresh,10000);
 @app.middleware("http")
 async def auth(request:Request,call_next):
     password=os.getenv("DASHBOARD_PASSWORD","").strip()
+    if os.getenv("RENDER") and not password and request.url.path != "/health":
+        return JSONResponse({"detail":"Set DASHBOARD_PASSWORD before exposing this service"},503)
     if password and request.url.path not in ("/health",):
         h=request.headers.get("authorization","")
         good=False
