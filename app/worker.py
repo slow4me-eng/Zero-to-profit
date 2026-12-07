@@ -27,6 +27,10 @@ def run_cycle():
         db.event("director","Cycle synthesis",s.get("summary",""))
         if s.get("next_experiment"):
             db.event("director","Next experiment proposed",s["next_experiment"]+"\nHypothesis: "+s.get("hypothesis","")+"\nMetric: "+s.get("success_metric",""))
+            with db.conn() as c:
+                latest=c.execute("SELECT id FROM opportunities ORDER BY id DESC LIMIT 1").fetchone()
+            if latest:
+                db.add_experiment(latest["id"],s.get("hypothesis","Validate a real customer need"),s["next_experiment"],s.get("success_metric","One qualified reply or paid pilot"))
         ci=s.get("code_improvement",{})
         if ci.get("title"):
             with db.conn() as c:

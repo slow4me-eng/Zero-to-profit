@@ -37,7 +37,7 @@ def _api_key() -> str:
 
 
 def _model() -> str:
-    return (os.getenv("GEMINI_MODEL") or os.getenv("OPENAI_MODEL") or "gemini-3.8-flash").strip()
+    return (os.getenv("GEMINI_MODEL") or os.getenv("OPENAI_MODEL") or "gemini-2.5-flash").strip()
 
 
 def _fallback(reason: str) -> dict[str, Any]:
