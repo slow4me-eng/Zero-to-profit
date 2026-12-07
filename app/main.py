@@ -15,6 +15,11 @@ class LedgerEntry(BaseModel):
     verified:bool=False
 class Outcome(BaseModel):
     outcome:str
+class ExperimentEntry(BaseModel):
+    opportunity_id:int
+    hypothesis:str
+    action:str
+    success_metric:str
 PAGE=r"""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZERO TO PROFIT</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font:15px system-ui}main{max-width:1100px;margin:auto;padding:22px}
@@ -77,6 +82,28 @@ def ledger(x:LedgerEntry):
     with db.conn() as c: c.execute("INSERT INTO ledger(ts,kind,amount,note,verified) VALUES(?,?,?,?,?)",(db.now(),x.kind,x.amount,x.note,int(x.verified)))
     db.event("finance","Ledger entry",f"{x.kind} €{x.amount:.2f}: {x.note}; verified={x.verified}")
     return {"ok":True}
+@app.post("/api/experiments")
+def create_experiment(x:ExperimentEntry):
+    state=db.snapshot()
+    if not any(int(o["id"])==x.opportunity_id for o in state["opportunities"]):
+        raise HTTPException(404,"Opportunity not found")
+    if not all(v.strip() for v in (x.hypothesis,x.action,x.success_metric)):
+        raise HTTPException(400,"All experiment fields are required")
+    experiment_id=db.add_experiment(x.opportunity_id,x.hypothesis.strip(),x.action.strip(),x.success_metric.strip())
+    db.event("experiment","Experiment created",f"#{experiment_id}: {x.hypothesis}")
+    return {"ok":True,"id":experiment_id}
+@app.post("/api/experiments/{experiment_id}/outcome")
+def record_outcome(experiment_id:int,x:Outcome):
+    outcome=x.outcome.strip()
+    if not outcome: raise HTTPException(400,"Outcome cannot be empty")
+    if len(outcome)>4000: raise HTTPException(400,"Outcome is too long")
+    if not db.update_experiment_outcome(experiment_id,outcome):
+        raise HTTPException(404,"Experiment not found")
+    db.event("experiment","Experiment outcome recorded",f"#{experiment_id}: {outcome}")
+    return {"ok":True}
 @app.post("/api/run-cycle")
-def trigger(): run_cycle(); return {"ok":True}
+def trigger():
+    result=run_cycle()
+    if not result.get("ok"): raise HTTPException(409,result.get("reason","Cycle unavailable"))
+    return result
 def run(): uvicorn.run("app.main:app",host="0.0.0.0",port=int(os.getenv("PORT","8000")))
