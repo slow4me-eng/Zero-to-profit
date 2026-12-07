@@ -28,7 +28,14 @@ def add_opp(x):
         VALUES(?,?,?,?,?,?,?)""",(now(),x.get("title","Untitled"),x.get("customer",""),x.get("problem",""),
         x.get("offer",""),x.get("first_step",""),max(1,min(10,int(x.get("score",5))))))
 def add_experiment(opp_id,hypothesis,action,metric):
-    with conn() as c: c.execute("INSERT INTO experiments(ts,opportunity_id,hypothesis,action,success_metric) VALUES(?,?,?,?,?)",(now(),opp_id,hypothesis,action,metric))
+    with conn() as c:
+        cur=c.execute("INSERT INTO experiments(ts,opportunity_id,hypothesis,action,success_metric) VALUES(?,?,?,?,?)",(now(),opp_id,hypothesis,action,metric))
+        return cur.lastrowid
+
+def update_experiment_outcome(experiment_id, outcome):
+    with conn() as c:
+        cur=c.execute("UPDATE experiments SET outcome=? WHERE id=?", (outcome, experiment_id))
+        return cur.rowcount
 def snapshot():
     with conn() as c:
         rows=lambda q:[dict(r) for r in c.execute(q)]
