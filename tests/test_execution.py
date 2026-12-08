@@ -35,6 +35,23 @@ class ExecutionWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"at least 20"):
             execution.verify_opportunity(self.opp_id,"https://example.org","short")
 
+    def test_rejects_private_ip_hosts(self):
+        for url in ("https://127.0.0.1/private", "https://10.2.3.4/x", "https://192.168.1.5/x", "https://169.254.1.2/x", "https://localhost/x"):
+            with self.subTest(url=url):
+                with self.assertRaisesRegex(ValueError, "Private or local"):
+                    execution.verify_opportunity(self.opp_id, url, "Checked active programme and reviewed the published payment terms.")
+
+    def test_plan_extracts_urls_and_uses_real_newlines(self):
+        execution.verify_opportunity(self.opp_id, "https://example.org/program", "Checked active programme, Bulgaria eligibility, payout terms, no upfront fee and current deadline.")
+        with db.conn() as c:
+            c.execute("UPDATE opportunities SET offer=?, first_step=? WHERE id=?", ("Review https://example.org/offer and https://example.net/info", "Start at https://example.com/start", self.opp_id))
+        task=execution.prepare_task(self.opp_id)
+        self.assertIn("https://example.org/offer", task["plan"]["source_urls"])
+        self.assertIn("https://example.net/info", task["plan"]["source_urls"])
+        self.assertIn("https://example.com/start", task["plan"]["source_urls"])
+        self.assertIn("\\n", task["plan"]["draft"]["body"])
+        self.assertNotIn("\\\\n", task["plan"]["draft"]["body"])
+
     def test_status_transitions_are_guarded(self):
         execution.verify_opportunity(self.opp_id,"https://example.org/program","Checked active programme, Bulgaria eligibility, payout terms, no upfront fee and current deadline.")
         task=execution.prepare_task(self.opp_id)
