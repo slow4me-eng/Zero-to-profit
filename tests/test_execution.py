@@ -49,8 +49,8 @@ class ExecutionWorkflowTests(unittest.TestCase):
         self.assertIn("https://example.org/offer", task["plan"]["source_urls"])
         self.assertIn("https://example.net/info", task["plan"]["source_urls"])
         self.assertIn("https://example.com/start", task["plan"]["source_urls"])
-        self.assertIn("\\n", task["plan"]["draft"]["body"])
-        self.assertNotIn("\\\\n", task["plan"]["draft"]["body"])
+        self.assertIn("\n", task["plan"]["draft"]["body"])
+        self.assertNotIn(chr(92) + "n", task["plan"]["draft"]["body"])
 
     def test_status_transitions_are_guarded(self):
         execution.verify_opportunity(self.opp_id,"https://example.org/program","Checked active programme, Bulgaria eligibility, payout terms, no upfront fee and current deadline.")
