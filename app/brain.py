@@ -122,6 +122,10 @@ def orchestrate(state: dict[str, Any]) -> dict[str, Any]:
         return _fallback("AI is not configured. Add a Gemini API key in Render environment variables.")
 
     history = json.dumps(state.get("events", [])[:12], ensure_ascii=False, default=str)
+    durable_memory = json.dumps(state.get("memory", [])[:30], ensure_ascii=False, default=str)
+    experiments = json.dumps(state.get("experiments", [])[:20], ensure_ascii=False, default=str)
+    opportunities = json.dumps(state.get("opportunities", [])[:20], ensure_ascii=False, default=str)
+    finance = {"verified_income_eur": state.get("income", 0), "verified_costs_eur": state.get("costs", 0), "verified_net_eur": state.get("net", 0), "ledger": state.get("ledger", [])[:10]}
     prompt = f"""{RULES}
 
 You must perform the following four specialist perspectives in ONE response:
@@ -131,7 +135,7 @@ Recent memory:
 {history[:10000]}
 
 Research current-feeling opportunities using your knowledge, but do not pretend to have browsed the live web.
-Prioritise offers that can be delivered by one person from a phone/computer with €0 upfront.
+Prioritise offers that can be delivered by one person from a phone/computer with €0 upfront.\nOptimise for the first real paying customer, not impressive-sounding business concepts. For each opportunity specify a narrow buyer, painful problem, deliverable, plausible starter price in EUR (clearly labelled as an assumption), and a first-customer acquisition route that does not require spam or paid advertising. Prefer services that can be pre-sold or delivered manually before building software, buyers the owner can realistically contact, short sales cycles, repeat demand, and work completable in 1-3 days. Reject ideas with no clear buyer or route to reach them. Avoid near-duplicates. Use prior experiment outcomes: do not repeat failed tests without a meaningful change; if a test worked, propose the next measurable step. Never claim to have contacted customers, browsed live markets, built products, or earned revenue. Your output is research and proposals only; the human must perform external actions and record outcomes.
 Return ONLY valid JSON with this exact structure:
 {{
   "reports": {{
