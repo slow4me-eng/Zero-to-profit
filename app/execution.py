@@ -67,7 +67,7 @@ def verify_opportunity(opportunity_id, official_source_url, notes):
 def _make_plan(opp, verification):
     offer=str(opp["offer"] or "")
     first=str(opp["first_step"] or "")
-    sources=re.findall(r"https://[^\\s|]+",offer+" "+first)
+    sources=re.findall(r"https://[^\s|]+",offer+" "+first)
     return {
       "title":opp["title"], "category":"Review from opportunity details",
       "official_source_url":verification["official_source_url"],
@@ -86,7 +86,7 @@ def _make_plan(opp, verification):
       ],
       "draft":{
         "subject":f"Application / participation enquiry: {opp['title']}",
-        "body":f"Hello,\\n\\nI am interested in {opp['title']}.\\n\\nRelevant experience and evidence:\\n[Add accurate experience, links and work samples]\\n\\nI can help with:\\n[Describe the specific deliverable or participation plan]\\n\\nCould you confirm the eligibility and next steps for an applicant based in Bulgaria?\\n\\nKind regards,\\n[Your name]"
+        "body":f"Hello,\n\nI am interested in {opp['title']}.\n\nRelevant experience and evidence:\n[Add accurate experience, links and work samples]\n\nI can help with:\n[Describe the specific deliverable or participation plan]\n\nCould you confirm the eligibility and next steps for an applicant based in Bulgaria?\n\nKind regards,\n[Your name]"
       },
       "estimated_time":"Not established - confirm before committing",
       "payout":"Not independently confirmed - check official terms",
