@@ -109,6 +109,53 @@ def prepare_task(opportunity_id):
         row=c.execute("SELECT * FROM execution_tasks WHERE id=?",(cur.lastrowid,)).fetchone()
         return _task_dict(row)
 
+
+def auto_prepare_best_task():
+    """Automatically prepare the strongest sourced lead; never claim it is verified."""
+    with db.conn() as c:
+        rows=c.execute("""
+          SELECT o.* FROM opportunities o
+          WHERE NOT EXISTS (
+            SELECT 1 FROM execution_tasks t
+            WHERE t.opportunity_id=o.id AND t.status NOT IN ('paid','rejected','expired')
+          )
+          ORDER BY o.score DESC,o.id DESC LIMIT 50
+        """).fetchall()
+        for opp in rows:
+            text_blob=str(opp["first_step"] or "")+" "+str(opp["offer"] or "")
+            urls=re.findall(r"https://[^\\s|<>]+",text_blob)
+            if not urls:
+                continue
+            url=urls[0].rstrip(".,);]")
+            try:
+                url=_safe_https_url(url)
+            except ValueError:
+                continue
+            verification={
+              "official_source_url":url,
+              "notes":"Automatically selected from live research. This is a source lead, NOT independently verified. Confirm the operator, active status, Bulgaria/EU eligibility, payout, costs and deadline before taking action."
+            }
+            plan=_make_plan(opp,verification)
+            plan["source_verified_by_agent"]=False
+            plan["verification_state"]="unverified_research_lead"
+            plan["next_action"]="Open the supplied source and inspect the official terms. No URL needs to be pasted into the dashboard."
+            plan["checklist"]=[
+              "Confirm this is the official programme or paying buyer, not an article or aggregator",
+              "Confirm it is currently active and accepts participants based in Bulgaria",
+              "Confirm exact payout, payment method, minimum threshold and realistic payout date",
+              "Confirm there are no deposits, paid upgrades or mandatory purchases",
+              "Check deadlines and task requirements",
+              "Only then decide whether to proceed; never sign blind wallet messages or pay to unlock a reward"
+            ]
+            now=db.now()
+            cur=c.execute("""INSERT INTO execution_tasks(opportunity_id,created_at,updated_at,status,plan_json,status_note)
+              VALUES(?,?,?,?,?,?)""",
+              (opp["id"],now,now,"prepared",json.dumps(plan,ensure_ascii=False),
+               "Automatically prepared from research; source and payout still need verification."))
+            row=c.execute("SELECT * FROM execution_tasks WHERE id=?",(cur.lastrowid,)).fetchone()
+            return _task_dict(row)
+    return None
+
 def _task_dict(row):
     d=dict(row); d["plan"]=json.loads(d.pop("plan_json")); return d
 
