@@ -51,14 +51,14 @@ form{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns
 </main><script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function refresh(){let d=await(await fetch('/api/state')).json();let m=d.meta;
-status.textContent=m.status||'unknown';cycles.textContent=m.cycles||'0';income.textContent='€'+Number(d.income).toFixed(2);net.textContent='€'+Number(d.net).toFixed(2);reserve.textContent='€'+Number(d.reserve_balance).toFixed(2)+' / €'+Number(d.reserve_target).toFixed(2);reinvest.textContent='€'+Number(d.reinvestment_balance).toFixed(2);
+status.textContent=m.status||'unknown';cycles.textContent=m.cycles||'0';income.textContent='€'+Number(d.income).toFixed(2);net.textContent='€'+Number(d.net).toFixed(2);reserve.textContent='€'+Number(d.reserve_balance).toFixed(2)+' / €'+Number(d.reserve_target).toFixed(2);reinvest.textContent='€'+Number(d.reinvestment_balance).toFixed(2);reserve.textContent='€'+Number(d.reserve_balance).toFixed(2)+' / €'+Number(d.reserve_target).toFixed(2);reinvest.textContent='€'+Number(d.reinvestment_balance).toFixed(2);
 opps.innerHTML=d.opportunities.map(x=>`<div class="row"><b>${esc(x.title)}</b> <span class="tag">score ${x.score}/10</span><p>${esc(x.problem)}</p><p><b>Buyer:</b> ${esc(x.customer)}</p><p><b>Offer:</b> ${esc(x.offer)}</p><p><b>First step:</b> ${esc(x.first_step)}</p></div>`).join('')||'Waiting for first cycle.';
 events.innerHTML=d.events.map(x=>`<div class="row"><b>${esc(x.role)} · ${esc(x.title)}</b><p>${esc(x.body)}</p><small class="muted">${esc(x.ts)}</small></div>`).join('')||'No activity yet.';
 experiments.innerHTML=d.experiments.map(x=>`<div class="row"><b>${esc(x.hypothesis)}</b><p>${esc(x.action)} · Metric: ${esc(x.success_metric)}</p>${esc(x.outcome)}</div>`).join('')||'Next experiments appear in activity feed.';
 memory.textContent=(d.memory||[]).map(x=>x.category+': '+x.content).join(' | ')||'No saved memory yet.';
 entries.innerHTML=d.ledger.map(x=>`<div class="row">${esc(x.kind)} €${Number(x.amount).toFixed(2)} · ${esc(x.note)} · ${x.verified?'verified':'unverified'}</div>`).join('');
 code.innerHTML=d.code_proposals.map(x=>`<div class="row"><b>${esc(x.title)}</b><p>${esc(x.rationale)}</p><span class="tag">${esc(x.status)} · ${esc(x.test_result)}</span></div>`).join('')||'No code proposals yet.'}
-document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});e.target.reset();refresh()});
+document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);let r=await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});let result=await r.json();if(!r.ok)alert(result.detail||'Ledger error');else e.target.reset();refresh()});
 refresh();setInterval(refresh,10000);
 </script></body></html>"""
 @app.middleware("http")
