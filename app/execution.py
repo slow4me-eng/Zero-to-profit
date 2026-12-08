@@ -1,4 +1,5 @@
 """Safe opportunity-to-execution workflow. External actions always remain owner-controlled."""
+import ipaddress
 import json
 import re
 from urllib.parse import urlparse
@@ -37,8 +38,14 @@ def _safe_https_url(value):
     parsed=urlparse(str(value or "").strip())
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("Provide an official HTTPS source URL without embedded credentials.")
-    host=parsed.hostname.lower()
-    if host in {"localhost"} or host.endswith((".localhost",".local")) or re.match(r"^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)",host) or host=="::1":
+    host=parsed.hostname.lower().rstrip(".")
+    try:
+        address=ipaddress.ip_address(host)
+    except ValueError:
+        address=None
+    if ((address is not None and not address.is_global)
+        or host == "localhost"
+        or host.endswith((".localhost", ".local"))):
         raise ValueError("Private or local source URLs are not accepted.")
     return parsed.geturl()
 
@@ -60,7 +67,7 @@ def verify_opportunity(opportunity_id, official_source_url, notes):
 def _make_plan(opp, verification):
     offer=str(opp["offer"] or "")
     first=str(opp["first_step"] or "")
-    sources=re.findall(r"https://[^\\s|]+",offer+" "+first)
+    sources=re.findall(r"https://[^\s|]+",offer+" "+first)
     return {
       "title":opp["title"], "category":"Review from opportunity details",
       "official_source_url":verification["official_source_url"],
@@ -79,7 +86,7 @@ def _make_plan(opp, verification):
       ],
       "draft":{
         "subject":f"Application / participation enquiry: {opp['title']}",
-        "body":f"Hello,\\n\\nI am interested in {opp['title']}.\\n\\nRelevant experience and evidence:\\n[Add accurate experience, links and work samples]\\n\\nI can help with:\\n[Describe the specific deliverable or participation plan]\\n\\nCould you confirm the eligibility and next steps for an applicant based in Bulgaria?\\n\\nKind regards,\\n[Your name]"
+        "body":f"Hello,\n\nI am interested in {opp['title']}.\n\nRelevant experience and evidence:\n[Add accurate experience, links and work samples]\n\nI can help with:\n[Describe the specific deliverable or participation plan]\n\nCould you confirm the eligibility and next steps for an applicant based in Bulgaria?\n\nKind regards,\n[Your name]"
       },
       "estimated_time":"Not established - confirm before committing",
       "payout":"Not independently confirmed - check official terms",
