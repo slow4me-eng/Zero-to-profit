@@ -2,6 +2,7 @@ import os, threading, time, json
 from dotenv import load_dotenv
 from . import db
 from .brain import orchestrate
+from .research import search_opportunities
 
 load_dotenv()
 _cycle_lock = threading.Lock()
@@ -13,7 +14,9 @@ def run_cycle():
         return {"ok": False, "reason": "cycle_already_running"}
     try:
         state = db.snapshot()
-        result = orchestrate(state)
+        live_research = search_opportunities()
+        db.event('research', 'Live opportunity scan', json.dumps(live_research, ensure_ascii=False)[:12000])
+        result = orchestrate(state, live_research)
         failed = False
         for role, data in result["reports"]:
             body = data.get("report", "")
