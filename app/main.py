@@ -6,6 +6,7 @@ import uvicorn
 from dotenv import load_dotenv
 from . import db
 from .worker import start,run_cycle
+from . import execution
 load_dotenv()
 app=FastAPI(title="ZERO TO PROFIT")
 class LedgerEntry(BaseModel):
@@ -15,6 +16,12 @@ class LedgerEntry(BaseModel):
     verified:bool=False
 class Outcome(BaseModel):
     outcome:str
+class OpportunityVerification(BaseModel):
+    official_source_url:str
+    verification_notes:str
+class TaskStatus(BaseModel):
+    status:str
+    note:str=""
 class ExperimentEntry(BaseModel):
     opportunity_id:int
     hypothesis:str
@@ -43,6 +50,7 @@ form{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns
 <div class="two"><section class="card"><h2 class="section">Opportunity pipeline</h2><div id="opps"></div></section>
 <section class="card"><h2 class="section">Agent activity / memory</h2><div id="events"></div></section></div>
 <section class="card"><h2 class="section">Experiments & learning</h2><div id="experiments"></div></section>
+<section class="card"><h2 class="section">Execution desk</h2><p class="muted">Verify official terms first. The agent prepares a task and draft; you control every external submission.</p><div id="tasks"></div></section>
 <section class="card"><h2 class="section">Long-term memory</h2><div id="memory"></div></section>
 <section class="card"><h2 class="section">Verified money ledger</h2><p class="muted">Before the €100 target is reached, verified available funds stay available as growth capital. When available funds reach €100, that amount becomes protected; anything above it remains available to reinvest. After that, costs can only use the surplus.</p>
 <form id="ledger"><select name="kind"><option value="income">Income</option><option value="cost">Cost</option></select><input name="amount" type="number" min="0.01" step="0.01" placeholder="EUR" required><input name="note" placeholder="What was it?" required><label><input type="checkbox" name="verified"> Verified</label><button class="btn">Record</button></form><div id="entries"></div><p class="muted">This is an accounting lock, not a separate bank account. Keep the reserve in a separate safe account or wallet yourself.</p></section>
@@ -52,13 +60,17 @@ form{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function refresh(){let d=await(await fetch('/api/state')).json();let m=d.meta;
 status.textContent=m.status||'unknown';cycles.textContent=m.cycles||'0';income.textContent='€'+Number(d.income).toFixed(2);net.textContent='€'+Number(d.net).toFixed(2);reserve.textContent='€'+Number(d.reserve_balance).toFixed(2)+' / €'+Number(d.reserve_target).toFixed(2);reinvest.textContent='€'+Number(d.reinvestment_balance).toFixed(2);reserve.textContent='€'+Number(d.reserve_balance).toFixed(2)+' / €'+Number(d.reserve_target).toFixed(2);reinvest.textContent='€'+Number(d.reinvestment_balance).toFixed(2);
-opps.innerHTML=d.opportunities.map(x=>`<div class="row"><b>${esc(x.title)}</b> <span class="tag">score ${x.score}/10</span><p>${esc(x.problem)}</p><p><b>Buyer:</b> ${esc(x.customer)}</p><p><b>Offer:</b> ${esc(x.offer)}</p><p><b>First step:</b> ${esc(x.first_step)}</p></div>`).join('')||'Waiting for first cycle.';
+opps.innerHTML=d.opportunities.map(x=>`<div class="row"><b>${esc(x.title)}</b> <span class="tag">score ${x.score}/10</span><p>${esc(x.problem)}</p><p><b>Buyer:</b> ${esc(x.customer)}</p><p><b>Offer:</b> ${esc(x.offer)}</p><p><b>First step:</b> ${esc(x.first_step)}</p><button class="btn" onclick="prepareOpportunity(${x.id})">Verify & prepare task</button></div>`).join('')||'Waiting for first cycle.';
 events.innerHTML=d.events.map(x=>`<div class="row"><b>${esc(x.role)} · ${esc(x.title)}</b><p>${esc(x.body)}</p><small class="muted">${esc(x.ts)}</small></div>`).join('')||'No activity yet.';
 experiments.innerHTML=d.experiments.map(x=>`<div class="row"><b>${esc(x.hypothesis)}</b><p>${esc(x.action)} · Metric: ${esc(x.success_metric)}</p>${esc(x.outcome)}</div>`).join('')||'Next experiments appear in activity feed.';
+await refreshTasks();
 memory.textContent=(d.memory||[]).map(x=>x.category+': '+x.content).join(' | ')||'No saved memory yet.';
 entries.innerHTML=d.ledger.map(x=>`<div class="row">${esc(x.kind)} €${Number(x.amount).toFixed(2)} · ${esc(x.note)} · ${x.verified?'verified':'unverified'}</div>`).join('');
 code.innerHTML=d.code_proposals.map(x=>`<div class="row"><b>${esc(x.title)}</b><p>${esc(x.rationale)}</p><span class="tag">${esc(x.status)} · ${esc(x.test_result)}</span></div>`).join('')||'No code proposals yet.'}
 document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);let r=await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});let result=await r.json();if(!r.ok)alert(result.detail||'Ledger error');else e.target.reset();refresh()});
+async function refreshTasks(){const r=await fetch('/api/execution/tasks');const t=(await r.json()).tasks||[];document.getElementById('tasks').innerHTML=t.map(x=>'<div class="row"><b>#'+x.id+' · '+esc(x.plan.title)+'</b><p>Status: '+esc(x.status)+' · '+esc(x.status_note)+'</p><p><a href="'+esc(x.plan.official_source_url)+'" target="_blank" rel="noopener">Open official source</a></p><p><b>'+esc(x.plan.draft.subject)+'</b></p><textarea style="width:100%;min-height:120px">'+esc(x.plan.draft.body)+'</textarea><p><button class="btn" onclick="taskStatus('+x.id+',\'awaiting_user\')">Awaiting my approval</button> <button class="btn" onclick="taskStatus('+x.id+',\'submitted\')">Mark submitted</button> <button class="btn" onclick="taskStatus('+x.id+',\'in_progress\')">In progress</button> <button class="btn" onclick="taskStatus('+x.id+',\'completed\')">Completed</button> <button class="btn" onclick="taskStatus('+x.id+',\'paid\')">Paid (after payout)</button></p></div>').join('')||'No execution tasks yet. Verify an opportunity below to prepare one.'}
+async function prepareOpportunity(id){const url=prompt('Paste the official HTTPS source URL you personally checked:');if(!url)return;const notes=prompt('What did you verify? Include active status, Bulgaria/EU eligibility, payout, costs and deadline:');if(!notes)return;let r=await fetch('/api/opportunities/'+id+'/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({official_source_url:url,verification_notes:notes})});let d=await r.json();if(!r.ok){alert(d.detail||'Verification failed');return}r=await fetch('/api/opportunities/'+id+'/prepare',{method:'POST'});d=await r.json();if(!r.ok){alert(d.detail||'Preparation failed');return}refresh()}
+async function taskStatus(id,status){const note=prompt('Add evidence or a short status note:')||'';const r=await fetch('/api/execution/tasks/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,note:note})});const d=await r.json();if(!r.ok)alert(d.detail||'Update failed');refresh()}
 refresh();setInterval(refresh,10000);
 </script></body></html>"""
 @app.middleware("http")
@@ -75,7 +87,7 @@ async def auth(request:Request,call_next):
         if not good: return JSONResponse({"detail":"Dashboard password required"},401,headers={"WWW-Authenticate":'Basic realm="ZERO TO PROFIT"'})
     return await call_next(request)
 @app.on_event("startup")
-def startup(): db.init(); start()
+def startup(): db.init(); execution.init(); start()
 @app.get("/",response_class=HTMLResponse)
 def home(): return PAGE
 @app.get("/health")
@@ -116,3 +128,38 @@ def trigger():
     if not result.get("ok"): raise HTTPException(409,result.get("reason","Cycle unavailable"))
     return result
 def run(): uvicorn.run("app.main:app",host="0.0.0.0",port=int(os.getenv("PORT","8000")))
+
+
+@app.get("/api/execution/tasks")
+def execution_tasks():
+    return {"tasks": execution.list_tasks()}
+
+@app.post("/api/opportunities/{opportunity_id}/verify")
+def verify_opportunity(opportunity_id:int,x:OpportunityVerification):
+    try:
+        result=execution.verify_opportunity(opportunity_id,x.official_source_url,x.verification_notes)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    if result is None: raise HTTPException(404,"Opportunity not found")
+    db.event("execution","Opportunity marked verified",f"#{opportunity_id}: source and eligibility checked by owner")
+    return {"ok":True,"verification":result}
+
+@app.post("/api/opportunities/{opportunity_id}/prepare")
+def prepare_opportunity(opportunity_id:int):
+    try:
+        result=execution.prepare_task(opportunity_id)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    if result is None: raise HTTPException(404,"Opportunity not found")
+    db.event("execution","Execution task prepared",f"Task #{result['id']} prepared for opportunity #{opportunity_id}; awaiting owner review")
+    return {"ok":True,"task":result}
+
+@app.patch("/api/execution/tasks/{task_id}")
+def update_execution_task(task_id:int,x:TaskStatus):
+    try:
+        result=execution.update_task(task_id,x.status,x.note)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    if result is None: raise HTTPException(404,"Execution task not found")
+    db.event("execution","Execution task updated",f"Task #{task_id} -> {x.status}: {x.note[:500]}")
+    return {"ok":True,"task":result}
