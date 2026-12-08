@@ -13,6 +13,10 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: LIVE_SEARCH_QUERIES
+        value: "5"
       - key: CYCLE_MINUTES
         value: "30"
       - key: DASHBOARD_PASSWORD
