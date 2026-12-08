@@ -56,7 +56,7 @@ def run_cycle():
                     )
                     ORDER BY o.score DESC,o.id DESC LIMIT 1
                 """).fetchone()
-            if candidate:
+            if candidate and not failed:
                 experiment_id = db.add_experiment(
                     candidate["id"],
                     hypothesis or "A reachable buyer will confirm this problem is worth paying to solve.",
