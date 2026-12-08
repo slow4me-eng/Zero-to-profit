@@ -37,6 +37,35 @@ def init():
             c.execute("ALTER TABLE ledger ADD COLUMN reinvestment_delta REAL NOT NULL DEFAULT 0")
         c.execute("INSERT OR IGNORE INTO meta VALUES('status','starting')")
         c.execute("INSERT OR IGNORE INTO meta VALUES('cycles','0')")
+        # One-time, chronological allocation of legacy verified ledger rows.
+        # Old rows predate reserve/reinvestment columns and therefore contain
+        # only zero deltas. Replay the same growth-first policy exactly once.
+        migrated = c.execute("SELECT value FROM meta WHERE key='legacy_finance_migrated'").fetchone()
+        if not migrated:
+            reserve = 0.0
+            growth = 0.0
+            rows = c.execute("SELECT id,kind,amount,verified FROM ledger ORDER BY id ASC").fetchall()
+            for row in rows:
+                rd = 0.0
+                gd = 0.0
+                amount = round(float(row["amount"] or 0), 2)
+                if row["verified"] and row["kind"] == "income" and amount > 0:
+                    gd = amount
+                    gap = max(0.0, RESERVE_TARGET_EUR - reserve)
+                    if growth + gd >= gap:
+                        rd = gap
+                        gd -= rd
+                elif row["verified"] and row["kind"] == "cost" and amount > 0:
+                    # Historical spending is replayed against available growth
+                    # funds only. Never manufacture a negative reserve balance.
+                    gd = -min(growth, amount)
+                reserve += rd
+                growth += gd
+                c.execute("UPDATE ledger SET reserve_delta=?,reinvestment_delta=? WHERE id=?",
+                          (round(rd, 2), round(gd, 2), row["id"]))
+            c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_finance_migrated','1')")
+            c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_finance_migration_note',?)",
+                      ("Historical verified ledger replayed chronologically; any legacy cost exceeding available growth capital was not allocated against the protected reserve.",))
 
 def event(role, title, body):
     with conn() as c:
