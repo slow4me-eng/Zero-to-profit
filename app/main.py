@@ -15,10 +15,15 @@ class LedgerEntry(BaseModel):
     verified:bool=False
 class Outcome(BaseModel):
     outcome:str
+class ExperimentEntry(BaseModel):
+    opportunity_id:int
+    hypothesis:str
+    action:str
+    success_metric:str
 PAGE=r"""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZERO TO PROFIT</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font:15px system-ui}main{max-width:1100px;margin:auto;padding:22px}
-h1{font-size:27px;margin:4px 0}.sub,.muted{color:#98a6c5}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+h1{font-size:27px;margin:4px 0}.sub,.muted{color:#98a6c5}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .card{background:#151e33;border:1px solid #263653;border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
 .metric{font-size:27px;font-weight:700;margin-top:8px}.section{font-size:19px;margin:0 0 10px}
 .row{padding:12px 0;border-top:1px solid #293752}.tag{font-size:12px;color:#8fe0b3}.btn{background:#6d8cff;color:white;border:0;border-radius:9px;padding:10px 13px;font-weight:600}
@@ -26,35 +31,41 @@ input,select{background:#0c1427;color:white;border:1px solid #394968;border-radi
 form{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:700px){main{padding:14px}.grid{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.metric{font-size:22px}}
 </style></head><body><main>
-<h1>ZERO TO PROFIT</h1><div class="sub">Autonomous opportunity discovery · starting capital €0 · refreshes every 10 seconds</div>
+<h1>ZERO TO PROFIT</h1><div class="sub">Autonomous opportunity discovery · €100 protected reserve · refreshes every 10 seconds</div>
 <div class="grid">
 <div class="card"><div class="muted">STATUS</div><div class="metric" id="status">…</div></div>
 <div class="card"><div class="muted">RESEARCH CYCLES</div><div class="metric" id="cycles">0</div></div>
 <div class="card"><div class="muted">VERIFIED INCOME</div><div class="metric" id="income">€0</div></div>
 <div class="card"><div class="muted">VERIFIED NET</div><div class="metric" id="net">€0</div></div>
+<div class="card"><div class="muted">PROTECTED RESERVE</div><div class="metric" id="reserve">€0 / €100</div></div>
+<div class="card"><div class="muted">AVAILABLE TO REINVEST</div><div class="metric" id="reinvest">€0</div></div>
 </div>
 <div class="two"><section class="card"><h2 class="section">Opportunity pipeline</h2><div id="opps"></div></section>
 <section class="card"><h2 class="section">Agent activity / memory</h2><div id="events"></div></section></div>
 <section class="card"><h2 class="section">Experiments & learning</h2><div id="experiments"></div></section>
-<section class="card"><h2 class="section">Verified money ledger</h2><p class="muted">Only mark income or costs verified when they actually happened.</p>
-<form id="ledger"><select name="kind"><option value="income">Income</option><option value="cost">Cost</option></select><input name="amount" type="number" min="0.01" step="0.01" placeholder="EUR" required><input name="note" placeholder="What was it?" required><label><input type="checkbox" name="verified"> Verified</label><button class="btn">Record</button></form><div id="entries"></div></section>
+<section class="card"><h2 class="section">Long-term memory</h2><div id="memory"></div></section>
+<section class="card"><h2 class="section">Verified money ledger</h2><p class="muted">Before the €100 target is reached, verified available funds stay available as growth capital. When available funds reach €100, that amount becomes protected; anything above it remains available to reinvest. After that, costs can only use the surplus.</p>
+<form id="ledger"><select name="kind"><option value="income">Income</option><option value="cost">Cost</option></select><input name="amount" type="number" min="0.01" step="0.01" placeholder="EUR" required><input name="note" placeholder="What was it?" required><label><input type="checkbox" name="verified"> Verified</label><button class="btn">Record</button></form><div id="entries"></div><p class="muted">This is an accounting lock, not a separate bank account. Keep the reserve in a separate safe account or wallet yourself.</p></section>
 <section class="card"><h2 class="section">Self-improvement lab</h2><p class="muted">The agent records code improvement proposals for review. Live arbitrary code replacement is deliberately not enabled.</p><div id="code"></div></section>
 <div class="muted">No earnings are implied by research reports. Hosting uptime and model API availability depend on your provider and plan.</div>
 </main><script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function refresh(){let d=await(await fetch('/api/state')).json();let m=d.meta;
-status.textContent=m.status||'unknown';cycles.textContent=m.cycles||'0';income.textContent='€'+Number(d.income).toFixed(2);net.textContent='€'+Number(d.net).toFixed(2);
+status.textContent=m.status||'unknown';cycles.textContent=m.cycles||'0';income.textContent='€'+Number(d.income).toFixed(2);net.textContent='€'+Number(d.net).toFixed(2);reserve.textContent='€'+Number(d.reserve_balance).toFixed(2)+' / €'+Number(d.reserve_target).toFixed(2);reinvest.textContent='€'+Number(d.reinvestment_balance).toFixed(2);reserve.textContent='€'+Number(d.reserve_balance).toFixed(2)+' / €'+Number(d.reserve_target).toFixed(2);reinvest.textContent='€'+Number(d.reinvestment_balance).toFixed(2);
 opps.innerHTML=d.opportunities.map(x=>`<div class="row"><b>${esc(x.title)}</b> <span class="tag">score ${x.score}/10</span><p>${esc(x.problem)}</p><p><b>Buyer:</b> ${esc(x.customer)}</p><p><b>Offer:</b> ${esc(x.offer)}</p><p><b>First step:</b> ${esc(x.first_step)}</p></div>`).join('')||'Waiting for first cycle.';
 events.innerHTML=d.events.map(x=>`<div class="row"><b>${esc(x.role)} · ${esc(x.title)}</b><p>${esc(x.body)}</p><small class="muted">${esc(x.ts)}</small></div>`).join('')||'No activity yet.';
 experiments.innerHTML=d.experiments.map(x=>`<div class="row"><b>${esc(x.hypothesis)}</b><p>${esc(x.action)} · Metric: ${esc(x.success_metric)}</p>${esc(x.outcome)}</div>`).join('')||'Next experiments appear in activity feed.';
+memory.textContent=(d.memory||[]).map(x=>x.category+': '+x.content).join(' | ')||'No saved memory yet.';
 entries.innerHTML=d.ledger.map(x=>`<div class="row">${esc(x.kind)} €${Number(x.amount).toFixed(2)} · ${esc(x.note)} · ${x.verified?'verified':'unverified'}</div>`).join('');
 code.innerHTML=d.code_proposals.map(x=>`<div class="row"><b>${esc(x.title)}</b><p>${esc(x.rationale)}</p><span class="tag">${esc(x.status)} · ${esc(x.test_result)}</span></div>`).join('')||'No code proposals yet.'}
-document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});e.target.reset();refresh()});
+document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);let r=await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});let result=await r.json();if(!r.ok)alert(result.detail||'Ledger error');else e.target.reset();refresh()});
 refresh();setInterval(refresh,10000);
 </script></body></html>"""
 @app.middleware("http")
 async def auth(request:Request,call_next):
     password=os.getenv("DASHBOARD_PASSWORD","").strip()
+    if os.getenv("RENDER") and not password and request.url.path != "/health":
+        return JSONResponse({"detail":"Set DASHBOARD_PASSWORD before exposing this service"},503)
     if password and request.url.path not in ("/health",):
         h=request.headers.get("authorization","")
         good=False
@@ -74,9 +85,34 @@ def state(): return db.snapshot()
 @app.post("/api/ledger")
 def ledger(x:LedgerEntry):
     if x.kind not in ("income","cost") or x.amount<=0: raise HTTPException(400,"Invalid ledger entry")
-    with db.conn() as c: c.execute("INSERT INTO ledger(ts,kind,amount,note,verified) VALUES(?,?,?,?,?)",(db.now(),x.kind,x.amount,x.note,int(x.verified)))
-    db.event("finance","Ledger entry",f"{x.kind} €{x.amount:.2f}: {x.note}; verified={x.verified}")
+    try:
+        result=db.record_financial_entry(x.kind,x.amount,x.note,x.verified)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    db.event('finance','Ledger entry',str(result))
+    return {'ok':True,**result}
+@app.post("/api/experiments")
+def create_experiment(x:ExperimentEntry):
+    state=db.snapshot()
+    if not any(int(o["id"])==x.opportunity_id for o in state["opportunities"]):
+        raise HTTPException(404,"Opportunity not found")
+    if not all(v.strip() for v in (x.hypothesis,x.action,x.success_metric)):
+        raise HTTPException(400,"All experiment fields are required")
+    experiment_id=db.add_experiment(x.opportunity_id,x.hypothesis.strip(),x.action.strip(),x.success_metric.strip())
+    db.event("experiment","Experiment created",f"#{experiment_id}: {x.hypothesis}")
+    return {"ok":True,"id":experiment_id}
+@app.post("/api/experiments/{experiment_id}/outcome")
+def record_outcome(experiment_id:int,x:Outcome):
+    outcome=x.outcome.strip()
+    if not outcome: raise HTTPException(400,"Outcome cannot be empty")
+    if len(outcome)>4000: raise HTTPException(400,"Outcome is too long")
+    if not db.update_experiment_outcome(experiment_id,outcome):
+        raise HTTPException(404,"Experiment not found")
+    db.event("experiment","Experiment outcome recorded",f"#{experiment_id}: {outcome}")
     return {"ok":True}
 @app.post("/api/run-cycle")
-def trigger(): run_cycle(); return {"ok":True}
+def trigger():
+    result=run_cycle()
+    if not result.get("ok"): raise HTTPException(409,result.get("reason","Cycle unavailable"))
+    return result
 def run(): uvicorn.run("app.main:app",host="0.0.0.0",port=int(os.getenv("PORT","8000")))

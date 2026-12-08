@@ -2,14 +2,24 @@ services:
   - type: web
     name: zero-to-profit
     runtime: docker
-    plan: free
+    plan: starter
     healthCheckPath: /health
+    disk:
+      name: zero-to-profit-data
+      mountPath: /app/data
+      sizeGB: 1
     envVars:
-      - key: OPENAI_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
-      - key: OPENAI_MODEL
-        value: gpt-6
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: LIVE_SEARCH_QUERIES
+        value: "5"
       - key: CYCLE_MINUTES
         value: "30"
       - key: DASHBOARD_PASSWORD
         sync: false
+      - key: MAX_OPPORTUNITIES
+        value: "5"
