@@ -13,6 +13,9 @@ def run_cycle():
         db.event("system", "Cycle skipped", "A research cycle is already running.")
         return {"ok": False, "reason": "cycle_already_running"}
     try:
+        started = time.time()
+        db.meta("worker_last_started_at", db.now())
+        db.meta("worker_heartbeat_at", db.now())
         state = db.snapshot()
         live_research = search_opportunities()
         db.event('research', 'Live opportunity scan', json.dumps(live_research, ensure_ascii=False)[:12000])
@@ -115,6 +118,10 @@ def run_cycle():
         cycle = int(db.snapshot()["meta"].get("cycles", "0")) + 1
         db.meta("cycles", cycle)
         db.meta("status", "ai_limited" if failed else "running")
+        db.meta("worker_last_success_at", db.now())
+        db.meta("worker_last_error", "")
+        db.meta("worker_last_duration_seconds", round(time.time() - started, 2))
+        db.meta("worker_heartbeat_at", db.now())
         db.remember("system_state", f"Last completed research cycle: {cycle}; status: {'ai_limited' if failed else 'running'}.", importance=4)
         return {"ok": True, "cycle": cycle, "ai_limited": failed}
     finally:
@@ -126,8 +133,12 @@ def loop():
         try:
             run_cycle()
         except Exception as exc:
-            db.event("system", "Worker error", f"{type(exc).__name__}: {exc}")
+            detail = f"{type(exc).__name__}: {exc}"[:1200]
+            db.event("system", "Worker error", detail)
             db.meta("status", "error")
+            db.meta("worker_last_error", detail)
+            db.meta("worker_last_error_at", db.now())
+            db.meta("worker_heartbeat_at", db.now())
         time.sleep(max(5, int(os.getenv("CYCLE_MINUTES", "30"))) * 60)
 
 def start():
