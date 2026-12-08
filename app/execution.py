@@ -113,6 +113,9 @@ def prepare_task(opportunity_id):
 def auto_prepare_best_task():
     """Automatically prepare the strongest sourced lead; never claim it is verified."""
     with db.conn() as c:
+        existing=c.execute("SELECT * FROM execution_tasks WHERE status NOT IN ('paid','rejected','expired') ORDER BY id DESC LIMIT 1").fetchone()
+        if existing:
+            return _task_dict(existing)
         rows=c.execute("""
           SELECT o.* FROM opportunities o
           WHERE NOT EXISTS (
