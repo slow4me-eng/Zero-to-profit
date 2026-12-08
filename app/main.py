@@ -83,9 +83,12 @@ def state(): return db.snapshot()
 @app.post("/api/ledger")
 def ledger(x:LedgerEntry):
     if x.kind not in ("income","cost") or x.amount<=0: raise HTTPException(400,"Invalid ledger entry")
-    with db.conn() as c: c.execute("INSERT INTO ledger(ts,kind,amount,note,verified) VALUES(?,?,?,?,?)",(db.now(),x.kind,x.amount,x.note,int(x.verified)))
-    db.event("finance","Ledger entry",f"{x.kind} €{x.amount:.2f}: {x.note}; verified={x.verified}")
-    return {"ok":True}
+    try:
+        result=db.record_financial_entry(x.kind,x.amount,x.note,x.verified)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    db.event('finance','Ledger entry',str(result))
+    return {'ok':True,**result}
 @app.post("/api/experiments")
 def create_experiment(x:ExperimentEntry):
     state=db.snapshot()
