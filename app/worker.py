@@ -14,6 +14,12 @@ def run_cycle():
         return {"ok": False, "reason": "cycle_already_running"}
     try:
         started = time.time()
+        try:
+            db.backup_if_due()
+        except Exception as backup_error:
+            # Backups must never prevent an otherwise healthy research cycle.
+            db.event("system", "Database backup failed", f"{type(backup_error).__name__}: {backup_error}"[:1000])
+            db.meta("last_backup_error_at", db.now())
         db.meta("worker_last_started_at", db.now())
         db.meta("worker_heartbeat_at", db.now())
         state = db.snapshot()
