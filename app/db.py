@@ -30,6 +30,11 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_memory_category ON memory(category, id DESC);
         CREATE INDEX IF NOT EXISTS idx_opportunities_title ON opportunities(title COLLATE NOCASE);
         """)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(ledger)")}
+        if "reserve_delta" not in cols:
+            c.execute("ALTER TABLE ledger ADD COLUMN reserve_delta REAL NOT NULL DEFAULT 0")
+        if "reinvestment_delta" not in cols:
+            c.execute("ALTER TABLE ledger ADD COLUMN reinvestment_delta REAL NOT NULL DEFAULT 0")
         c.execute("INSERT OR IGNORE INTO meta VALUES('status','starting')")
         c.execute("INSERT OR IGNORE INTO meta VALUES('cycles','0')")
 
@@ -85,14 +90,40 @@ def update_experiment_outcome(experiment_id, outcome):
         cur = c.execute("UPDATE experiments SET outcome=? WHERE id=?", (outcome, experiment_id))
         return cur.rowcount
 
+RESERVE_TARGET_EUR = 100.0
+
+def record_financial_entry(kind, amount, note, verified=False):
+    amount = round(float(amount), 2)
+    if kind not in ('income', 'cost') or amount <= 0:
+        raise ValueError('Invalid financial entry')
+    with conn() as c:
+        reserve = c.execute('SELECT COALESCE(SUM(reserve_delta),0) n FROM ledger').fetchone()['n']
+        reinvestment = c.execute('SELECT COALESCE(SUM(reinvestment_delta),0) n FROM ledger').fetchone()['n']
+        reserve_delta = reinvestment_delta = 0.0
+        if verified and kind == 'income':
+            reserve_delta = min(amount, max(0.0, RESERVE_TARGET_EUR - reserve))
+            reinvestment_delta = amount - reserve_delta
+        elif verified and kind == 'cost':
+            if amount > reinvestment + 0.00001:
+                raise ValueError('Insufficient reinvestment funds; the €100 reserve is protected.')
+            reinvestment_delta = -amount
+        cur = c.execute('INSERT INTO ledger(ts,kind,amount,note,verified,reserve_delta,reinvestment_delta) VALUES(?,?,?,?,?,?,?)',
+            (now(), kind, amount, str(note)[:1000], int(bool(verified)), reserve_delta, reinvestment_delta))
+        return {'id': cur.lastrowid, 'reserve_delta': reserve_delta, 'reinvestment_delta': reinvestment_delta,
+                'reserve_balance': reserve + reserve_delta, 'reinvestment_balance': reinvestment + reinvestment_delta}
+
 def snapshot():
     with conn() as c:
         rows = lambda q: [dict(r) for r in c.execute(q)]
         m = {r["key"]: r["value"] for r in c.execute("SELECT * FROM meta")}
         income = c.execute("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind='income' AND verified=1").fetchone()["n"]
         costs = c.execute("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind='cost' AND verified=1").fetchone()["n"]
+        reserve = c.execute("SELECT COALESCE(SUM(reserve_delta),0) n FROM ledger").fetchone()["n"]
+        reinvestment = c.execute("SELECT COALESCE(SUM(reinvestment_delta),0) n FROM ledger").fetchone()["n"]
         return {
             "meta": m, "income": income, "costs": costs, "net": income-costs,
+            "reserve_target": RESERVE_TARGET_EUR, "reserve_balance": reserve,
+            "reinvestment_balance": reinvestment,
             "events": rows("SELECT * FROM events ORDER BY id DESC LIMIT 40"),
             "opportunities": rows("SELECT * FROM opportunities ORDER BY score DESC,id DESC LIMIT 40"),
             "experiments": rows("SELECT * FROM experiments ORDER BY id DESC LIMIT 40"),
