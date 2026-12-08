@@ -126,7 +126,7 @@ def auto_prepare_best_task():
         """).fetchall()
         for opp in rows:
             text_blob=str(opp["first_step"] or "")+" "+str(opp["offer"] or "")
-            urls=re.findall(r"https://[^\\s|<>]+",text_blob)
+            urls=[token.strip(".,);]<>") for token in text_blob.split() if token.startswith("https://")]
             if not urls:
                 continue
             url=urls[0].rstrip(".,);]")
