@@ -88,6 +88,14 @@ def _normalise(data: dict[str, Any]) -> dict[str, Any]:
                 "problem": str(idea.get("problem", ""))[:1000],
                 "offer": str(idea.get("offer", ""))[:1000],
                 "first_step": str(idea.get("first_step", ""))[:1000],
+                "category": str(idea.get("category", "other"))[:40],
+                "earning_mechanism": str(idea.get("earning_mechanism", ""))[:1000],
+                "estimated_payout": str(idea.get("estimated_payout", "unknown"))[:300],
+                "upfront_cost": str(idea.get("upfront_cost", "unknown"))[:300],
+                "time_to_first_payout": str(idea.get("time_to_first_payout", "unknown"))[:300],
+                "eligibility": str(idea.get("eligibility", "verify"))[:700],
+                "risk": str(idea.get("risk", "unknown"))[:700],
+                "source_urls": idea.get("source_urls", [])[:5] if isinstance(idea.get("source_urls", []), list) else [],
                 "score": max(1, min(10, int(idea.get("score", 5)))),
             })
         reports.append((role, {"report": str(item.get("report", "No report returned.")), "ideas": clean_ideas}))
