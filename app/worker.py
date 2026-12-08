@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from . import db
 from .brain import orchestrate
 from .research import search_opportunities
+from . import execution
 
 load_dotenv()
 _cycle_lock = threading.Lock()
@@ -30,7 +31,7 @@ def run_cycle():
         for role, data in result["reports"]:
             body = data.get("report", "")
             lowered = body.lower()
-            if any(token in lowered for token in ("quota/rate limit", "temporarily unavailable", "request failed")):
+            if any(token in lowered for token in ("quota/rate limit", "temporarily unavailable", "request failed", "ai is not configured", "gemini is unavailable", "model is unavailable")):
                 failed = True
             ideas = data.get("ideas", [])
             db.event(role, "Specialist research", body + "\n" + json.dumps(ideas, ensure_ascii=False))
@@ -114,6 +115,16 @@ def run_cycle():
                     "id": experiment_id, "opportunity_id": candidate["id"],
                     "hypothesis": hypothesis, "action": next_action, "metric": metric
                 }, ensure_ascii=False), importance=10)
+
+        # Every cycle attempts to turn the strongest sourced opportunity into a prepared task.
+        # This is automatic discovery and preparation, not external submission or payout verification.
+        try:
+            task = execution.auto_prepare_best_task()
+            if task:
+                db.event("execution", "Automatically prepared next earning task",
+                         f"Task #{task['id']}: {task['plan']['title']}. Source and payout remain unverified; owner approval required before external action.")
+        except Exception as execution_error:
+            db.event("execution", "Automatic task preparation failed", f"{type(execution_error).__name__}: {execution_error}"[:1000])
 
         ci = synthesis.get("code_improvement", {})
         if ci.get("title"):
