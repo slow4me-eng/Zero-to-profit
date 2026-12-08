@@ -37,5 +37,39 @@ class DurableMemoryTests(unittest.TestCase):
         self.assertEqual(len(db.snapshot()["opportunities"]), 1)
 
 
+
+class ReserveAndReinvestmentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.original_db = db.DB
+        db.DB = Path(self.temp.name) / 'zero_to_profit.sqlite3'
+        db.init()
+    def tearDown(self):
+        db.DB = self.original_db
+        self.temp.cleanup()
+    def test_income_builds_reserve_before_reinvestment(self):
+        db.record_financial_entry('income', 160, 'Verified payout', True)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 100)
+        self.assertEqual(state['reinvestment_balance'], 60)
+    def test_cost_cannot_touch_reserve(self):
+        db.record_financial_entry('income', 160, 'Verified payout', True)
+        with self.assertRaises(ValueError):
+            db.record_financial_entry('cost', 61, 'Over budget', True)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 100)
+        self.assertEqual(state['reinvestment_balance'], 60)
+    def test_cost_reduces_only_reinvestment_balance(self):
+        db.record_financial_entry('income', 160, 'Verified payout', True)
+        db.record_financial_entry('cost', 25, 'Approved spend', True)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 100)
+        self.assertEqual(state['reinvestment_balance'], 35)
+    def test_unverified_income_is_not_allocated(self):
+        db.record_financial_entry('income', 500, 'Unconfirmed reward', False)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 0)
+        self.assertEqual(state['reinvestment_balance'], 0)
+
 if __name__ == "__main__":
     unittest.main()
