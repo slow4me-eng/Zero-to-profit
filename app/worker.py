@@ -38,6 +38,37 @@ def run_cycle():
                         "score": idea.get("score")
                     }, ensure_ascii=False), importance=int(idea.get("score", 5)))
 
+        # Preserve useful Tavily discoveries even when Gemini is unavailable.
+        # These are deliberately low-scored leads, not verified opportunities:
+        # the owner must check the official source, eligibility and payout.
+        if failed and live_research.get("enabled"):
+            saved_leads = 0
+            for item in live_research.get("results", []):
+                if saved_leads >= int(os.getenv("MAX_OPPORTUNITIES", "5")):
+                    break
+                title = str(item.get("title", "")).strip()
+                url = str(item.get("url", "")).strip()
+                snippet = str(item.get("content", "")).strip()
+                if not title or not url.startswith("https://"):
+                    continue
+                lead = {
+                    "title": "Unverified research lead: " + title[:145],
+                    "customer": "Not established - identify the actual programme operator or paying buyer.",
+                    "problem": snippet[:900] or "Search result found; source content needs manual verification.",
+                    "offer": "Preliminary lead only. No payout, eligibility or active status has been verified.",
+                    "first_step": "Open the source, confirm it is official and current, then verify Bulgaria/EU eligibility, payout conditions, deadlines and any costs before acting. Source: " + url,
+                    "score": 2,
+                }
+                db.add_opp(lead)
+                db.remember("unverified_research_lead", json.dumps({
+                    "title": title[:180], "url": url, "query": item.get("query", ""),
+                    "note": "Captured without AI validation because the model was unavailable."
+                }, ensure_ascii=False), importance=3)
+                saved_leads += 1
+            if saved_leads:
+                db.event("research", "Saved unverified leads without AI",
+                         f"Saved {saved_leads} low-confidence leads from live search. Verify official terms manually; no payout or eligibility is confirmed.")
+
         synthesis = result.get("synthesis", {})
         summary = synthesis.get("summary", "")
         next_action = synthesis.get("next_experiment", "")
