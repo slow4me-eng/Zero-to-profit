@@ -14,6 +14,7 @@ def run_cycle():
         return {"ok": False, "reason": "cycle_already_running"}
     try:
         started = time.time()
+        db.backup_if_due()
         db.meta("worker_last_started_at", db.now())
         db.meta("worker_heartbeat_at", db.now())
         state = db.snapshot()
