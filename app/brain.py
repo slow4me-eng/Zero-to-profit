@@ -131,8 +131,20 @@ def orchestrate(state: dict[str, Any]) -> dict[str, Any]:
 You must perform the following four specialist perspectives in ONE response:
 {json.dumps(ROLES, ensure_ascii=False)}
 
-Recent memory:
-{history[:10000]}
+Recent activity (short-term):
+{history[:7000]}
+
+Persistent memory (saved to durable storage):
+{durable_memory[:9000]}
+
+Prior experiments and their recorded outcomes:
+{experiments[:7000]}
+
+Current opportunity pipeline:
+{opportunities[:7000]}
+
+Verified financial reality (EUR; do not infer unrecorded revenue):
+{json.dumps(finance, ensure_ascii=False, default=str)}
 
 Research current-feeling opportunities using your knowledge, but do not pretend to have browsed the live web.
 Prioritise offers that can be delivered by one person from a phone/computer with €0 upfront.\nOptimise for the first real paying customer, not impressive-sounding business concepts. For each opportunity specify a narrow buyer, painful problem, deliverable, plausible starter price in EUR (clearly labelled as an assumption), and a first-customer acquisition route that does not require spam or paid advertising. Prefer services that can be pre-sold or delivered manually before building software, buyers the owner can realistically contact, short sales cycles, repeat demand, and work completable in 1-3 days. Reject ideas with no clear buyer or route to reach them. Avoid near-duplicates. Use prior experiment outcomes: do not repeat failed tests without a meaningful change; if a test worked, propose the next measurable step. Never claim to have contacted customers, browsed live markets, built products, or earned revenue. Your output is research and proposals only; the human must perform external actions and record outcomes.
