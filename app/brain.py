@@ -160,7 +160,7 @@ Prioritise opportunities open to Bulgaria/EU and requiring little or no upfront 
 Return ONLY valid JSON with this exact structure:
 {{
   "reports": {{
-    "market_scout": {{"report": "...", "ideas": [{{"title":"...","customer":"...","problem":"...","offer":"...","first_step":"...","score":1}}]}},
+    "market_scout": {{"report": "...", "ideas": [{{"title":"...","customer":"...","problem":"...","offer":"...","first_step":"...","score":1,"category":"freelance|airdrop|bug_bounty|grant|reward|other","earning_mechanism":"...","estimated_payout":"...","upfront_cost":"...","time_to_first_payout":"...","eligibility":"...","risk":"...","source_urls":["https://official-source.example"]}}]}},
     "offer_designer": {{"report": "...", "ideas": []}},
     "growth_analyst": {{"report": "...", "ideas": []}},
     "skeptical_reviewer": {{"report": "...", "ideas": []}}
