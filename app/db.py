@@ -107,7 +107,7 @@ def record_financial_entry(kind, amount, note, verified=False):
             reinvestment_delta = amount
             available_after_income = reinvestment + reinvestment_delta
             reserve_gap = max(0.0, RESERVE_TARGET_EUR - reserve)
-            reserve_delta = min(available_after_income, reserve_gap)
+            reserve_delta = reserve_gap if available_after_income >= reserve_gap else 0.0
             reinvestment_delta -= reserve_delta
         elif verified and kind == 'cost':
             # Before the reserve is full, spending may use the growth pool.
