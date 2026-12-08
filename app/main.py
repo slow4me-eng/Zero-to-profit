@@ -6,6 +6,7 @@ import uvicorn
 from dotenv import load_dotenv
 from . import db
 from .worker import start,run_cycle
+from . import execution
 load_dotenv()
 app=FastAPI(title="ZERO TO PROFIT")
 class LedgerEntry(BaseModel):
@@ -15,6 +16,12 @@ class LedgerEntry(BaseModel):
     verified:bool=False
 class Outcome(BaseModel):
     outcome:str
+class OpportunityVerification(BaseModel):
+    official_source_url:str
+    verification_notes:str
+class TaskStatus(BaseModel):
+    status:str
+    note:str=""
 class ExperimentEntry(BaseModel):
     opportunity_id:int
     hypothesis:str
@@ -75,7 +82,7 @@ async def auth(request:Request,call_next):
         if not good: return JSONResponse({"detail":"Dashboard password required"},401,headers={"WWW-Authenticate":'Basic realm="ZERO TO PROFIT"'})
     return await call_next(request)
 @app.on_event("startup")
-def startup(): db.init(); start()
+def startup(): db.init(); execution.init(); start()
 @app.get("/",response_class=HTMLResponse)
 def home(): return PAGE
 @app.get("/health")
@@ -116,3 +123,38 @@ def trigger():
     if not result.get("ok"): raise HTTPException(409,result.get("reason","Cycle unavailable"))
     return result
 def run(): uvicorn.run("app.main:app",host="0.0.0.0",port=int(os.getenv("PORT","8000")))
+
+
+@app.get("/api/execution/tasks")
+def execution_tasks():
+    return {"tasks": execution.list_tasks()}
+
+@app.post("/api/opportunities/{opportunity_id}/verify")
+def verify_opportunity(opportunity_id:int,x:OpportunityVerification):
+    try:
+        result=execution.verify_opportunity(opportunity_id,x.official_source_url,x.verification_notes)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    if result is None: raise HTTPException(404,"Opportunity not found")
+    db.event("execution","Opportunity marked verified",f"#{opportunity_id}: source and eligibility checked by owner")
+    return {"ok":True,"verification":result}
+
+@app.post("/api/opportunities/{opportunity_id}/prepare")
+def prepare_opportunity(opportunity_id:int):
+    try:
+        result=execution.prepare_task(opportunity_id)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    if result is None: raise HTTPException(404,"Opportunity not found")
+    db.event("execution","Execution task prepared",f"Task #{result['id']} prepared for opportunity #{opportunity_id}; awaiting owner review")
+    return {"ok":True,"task":result}
+
+@app.patch("/api/execution/tasks/{task_id}")
+def update_execution_task(task_id:int,x:TaskStatus):
+    try:
+        result=execution.update_task(task_id,x.status,x.note)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    if result is None: raise HTTPException(404,"Execution task not found")
+    db.event("execution","Execution task updated",f"Task #{task_id} -> {x.status}: {x.note[:500]}")
+    return {"ok":True,"task":result}
