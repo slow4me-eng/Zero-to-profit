@@ -129,7 +129,7 @@ def orchestrate(state: dict[str, Any], live_research: dict[str, Any] | None = No
     durable_memory = json.dumps(state.get("memory", [])[:30], ensure_ascii=False, default=str)
     experiments = json.dumps(state.get("experiments", [])[:20], ensure_ascii=False, default=str)
     opportunities = json.dumps(state.get("opportunities", [])[:20], ensure_ascii=False, default=str)
-    finance = {"verified_income_eur": state.get("income", 0), "verified_costs_eur": state.get("costs", 0), "verified_net_eur": state.get("net", 0), "protected_reserve_eur": state.get("reserve_balance", 0), "reserve_target_eur": state.get("reserve_target", 100), "available_reinvestment_eur": state.get("reinvestment_balance", 0), "ledger": state.get("ledger", [])[:10]}
+    finance = {"verified_income_eur": state.get("income", 0), "verified_costs_eur": state.get("costs", 0), "verified_net_eur": state.get("net", 0), "growth_pool_eur": state.get("reinvestment_balance", 0), "available_reinvestment_eur": state.get("reinvestment_balance", 0), "ledger": state.get("ledger", [])[:10]}
     live_sources = json.dumps(live_research or {"enabled": False, "results": []}, ensure_ascii=False, default=str)
     prompt = f"""{RULES}
 
@@ -148,14 +148,14 @@ Prior experiments and their recorded outcomes:
 Current opportunity pipeline:
 {opportunities[:7000]}
 
-Verified financial reality and capital allocation (EUR; the €100 reserve is untouchable):
+Verified financial reality (EUR; grow the pool, no arbitrary €100 lock):
 {json.dumps(finance, ensure_ascii=False, default=str)}
 
 Live web search results; snippets are leads, verify official terms before recommending action:
 {live_sources[:18000]}
 
-Research across all earning methods, not just creating a business. Use live search results when available. Rank candidates from immediate paid freelance/work, AI/data tasks, crypto airdrops/testnets, bug bounties/open-source bounties, grants/competitions, and rewards/cashback/other overlooked opportunities. Do not force weak ideas to fill categories.
-Prioritise opportunities open to Bulgaria/EU and requiring little or no upfront capital.\nOptimise for the first €10-€20 in verified starting capital, not impressive-sounding business concepts. For each opportunity specify a narrow buyer, painful problem, deliverable, plausible starter price in EUR (clearly labelled as an assumption), and a first-customer acquisition route that does not require spam or paid advertising. Prefer services that can be pre-sold or delivered manually before building software, buyers the owner can realistically contact, short sales cycles, repeat demand, and work completable in 1-3 days. Reject ideas with no clear buyer or route to reach them. Avoid near-duplicates. Use prior experiment outcomes: do not repeat failed tests without a meaningful change; if a test worked, propose the next measurable step. Never claim to have contacted customers, opened or independently verified a website, built products, or earned revenue unless that action actually occurred. Treat search snippets as preliminary evidence and clearly state what still needs checking. Your output is research and proposals only; the human must perform external actions and record outcomes. Recommend reinvestment only from verified available capital and only with owner approval; there is no separate €100 reserve objective.
+Find ONE best next earning opportunity, not a catalogue. Prioritise paid AI evaluation/data tasks, paid user testing, translation/QA microtasks and accessible bug bounties. Consider crypto rewards only when no better low-risk paid option exists. Use live search results and official programme pages. Do not force weak ideas to fill categories.
+Prioritise opportunities open to Bulgaria/EU and requiring little or no upfront capital.\nOptimise for the first €10-€20 in verified starting capital, not impressive-sounding business concepts. For the single best opportunity specify a narrow buyer, painful problem, deliverable, plausible starter price in EUR (clearly labelled as an assumption), and a first-customer acquisition route that does not require spam or paid advertising. Prefer services that can be pre-sold or delivered manually before building software, buyers the owner can realistically contact, short sales cycles, repeat demand, and work completable in 1-3 days. Reject ideas with no clear buyer or route to reach them. Avoid near-duplicates. Use prior experiment outcomes: do not repeat failed tests without a meaningful change; if a test worked, propose the next measurable step. Never claim to have contacted customers, opened or independently verified a website, built products, or earned revenue unless that action actually occurred. Treat search snippets as preliminary evidence and clearly state what still needs checking. Your output is research and proposals only; the human must perform external actions and record outcomes. Recommend reinvestment only from verified available capital and only with owner approval; there is no separate €100 reserve objective.
 Return ONLY valid JSON with this exact structure:
 {{
   "reports": {{
