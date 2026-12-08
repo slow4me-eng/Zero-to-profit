@@ -52,6 +52,24 @@ class ReserveAndReinvestmentTests(unittest.TestCase):
         state = db.snapshot()
         self.assertEqual(state['reserve_balance'], 100)
         self.assertEqual(state['reinvestment_balance'], 60)
+    def test_early_capital_remains_available_to_grow_until_threshold(self):
+        db.record_financial_entry('income', 60, 'First payout', True)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 0)
+        self.assertEqual(state['reinvestment_balance'], 60)
+    def test_reserve_locks_only_when_available_capital_reaches_100(self):
+        db.record_financial_entry('income', 60, 'First payout', True)
+        db.record_financial_entry('cost', 20, 'Approved growth spend', True)
+        db.record_financial_entry('income', 60, 'Second payout', True)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 100)
+        self.assertEqual(state['reinvestment_balance'], 0)
+    def test_surplus_after_reserve_is_available_for_reinvestment(self):
+        db.record_financial_entry('income', 60, 'First payout', True)
+        db.record_financial_entry('income', 100, 'Second payout', True)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 100)
+        self.assertEqual(state['reinvestment_balance'], 60)
     def test_cost_cannot_touch_reserve(self):
         db.record_financial_entry('income', 160, 'Verified payout', True)
         with self.assertRaises(ValueError):
