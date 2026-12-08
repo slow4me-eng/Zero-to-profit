@@ -1,57 +1,103 @@
-import os,threading,time,json
+import os, threading, time, json
 from dotenv import load_dotenv
 from . import db
 from .brain import orchestrate
-load_dotenv()
 
+load_dotenv()
 _cycle_lock = threading.Lock()
 
 def run_cycle():
-    # Prevent scheduled and manually-triggered cycles from spending quota twice
-    # at the same time.
+    # Keep manual and scheduled runs from overlapping or consuming quota twice.
     if not _cycle_lock.acquire(blocking=False):
         db.event("system", "Cycle skipped", "A research cycle is already running.")
         return {"ok": False, "reason": "cycle_already_running"}
     try:
-        state=db.snapshot()
-        result=orchestrate(state)
+        state = db.snapshot()
+        result = orchestrate(state)
         failed = False
-        for role,data in result["reports"]:
-            body=data.get("report","")
-            if "quota/rate limit" in body.lower() or "temporarily unavailable" in body.lower() or "request failed" in body.lower():
+        for role, data in result["reports"]:
+            body = data.get("report", "")
+            lowered = body.lower()
+            if any(token in lowered for token in ("quota/rate limit", "temporarily unavailable", "request failed")):
                 failed = True
-            db.event(role,"Specialist research",body+"\n"+json.dumps(data.get("ideas",[]),ensure_ascii=False))
-            for idea in data.get("ideas",[])[:int(os.getenv("MAX_OPPORTUNITIES","5"))]:
-                if idea.get("title"): db.add_opp(idea)
-        s=result.get("synthesis",{})
-        db.event("director","Cycle synthesis",s.get("summary",""))
-        if s.get("next_experiment"):
-            db.event("director","Next experiment proposed",s["next_experiment"]+"\nHypothesis: "+s.get("hypothesis","")+"\nMetric: "+s.get("success_metric",""))
+            ideas = data.get("ideas", [])
+            db.event(role, "Specialist research", body + "\n" + json.dumps(ideas, ensure_ascii=False))
+            for idea in ideas[:int(os.getenv("MAX_OPPORTUNITIES", "5"))]:
+                if idea.get("title"):
+                    opp_id = db.add_opp(idea)
+                    db.remember("opportunity", json.dumps({
+                        "id": opp_id, "title": idea.get("title"), "buyer": idea.get("customer"),
+                        "problem": idea.get("problem"), "offer": idea.get("offer"),
+                        "score": idea.get("score")
+                    }, ensure_ascii=False), importance=int(idea.get("score", 5)))
+
+        synthesis = result.get("synthesis", {})
+        summary = synthesis.get("summary", "")
+        next_action = synthesis.get("next_experiment", "")
+        hypothesis = synthesis.get("hypothesis", "")
+        metric = synthesis.get("success_metric", "")
+        db.event("director", "Cycle synthesis", summary)
+
+        # These notes are durable memory, not just a short rolling event log.
+        if summary:
+            db.remember("cycle_learning", summary, importance=7)
+        if next_action:
+            db.remember("next_action", next_action, importance=9)
+            db.event("director", "Next experiment proposed",
+                     next_action + "\nHypothesis: " + hypothesis + "\nMetric: " + metric)
+            # Attach the test to the best-scoring opportunity that has no
+            # pending experiment, rather than blindly repeating the latest row.
             with db.conn() as c:
-                latest=c.execute("SELECT id FROM opportunities ORDER BY id DESC LIMIT 1").fetchone()
-            if latest:
-                db.add_experiment(latest["id"],s.get("hypothesis","Validate a real customer need"),s["next_experiment"],s.get("success_metric","One qualified reply or paid pilot"))
-        ci=s.get("code_improvement",{})
+                candidate = c.execute("""
+                    SELECT o.id FROM opportunities o
+                    WHERE NOT EXISTS (
+                      SELECT 1 FROM experiments e
+                      WHERE e.opportunity_id=o.id AND e.outcome='pending'
+                    )
+                    ORDER BY o.score DESC,o.id DESC LIMIT 1
+                """).fetchone()
+            if candidate:
+                experiment_id = db.add_experiment(
+                    candidate["id"],
+                    hypothesis or "A reachable buyer will confirm this problem is worth paying to solve.",
+                    next_action,
+                    metric or "At least one qualified buyer response or paid pilot, recorded honestly."
+                )
+                db.remember("active_experiment", json.dumps({
+                    "id": experiment_id, "opportunity_id": candidate["id"],
+                    "hypothesis": hypothesis, "action": next_action, "metric": metric
+                }, ensure_ascii=False), importance=10)
+
+        ci = synthesis.get("code_improvement", {})
         if ci.get("title"):
             with db.conn() as c:
                 c.execute("INSERT INTO code_proposals(ts,title,rationale,patch) VALUES(?,?,?,?)",
-                 (db.now(),ci.get("title","Improvement"),ci.get("rationale",""),ci.get("patch","")))
-        n=int(db.snapshot()["meta"].get("cycles","0"))+1
-        db.meta("cycles",n)
-        db.meta("status","ai_limited" if failed else "running")
-        return {"ok": True, "cycle": n, "ai_limited": failed}
+                          (db.now(), ci["title"], ci.get("rationale", ""), ci.get("patch", "")))
+
+        cycle = int(db.snapshot()["meta"].get("cycles", "0")) + 1
+        db.meta("cycles", cycle)
+        db.meta("status", "ai_limited" if failed else "running")
+        db.remember("system_state", f"Last completed research cycle: {cycle}; status: {'ai_limited' if failed else 'running'}.", importance=4)
+        return {"ok": True, "cycle": cycle, "ai_limited": failed}
     finally:
         _cycle_lock.release()
 
 def loop():
-    db.meta("status","running")
+    db.meta("status", "running")
     while True:
-        try: run_cycle()
-        except Exception as e:
-            db.event("system","Worker error",str(e))
-            db.meta("status","error")
-        time.sleep(max(5,int(os.getenv("CYCLE_MINUTES","30")))*60)
+        try:
+            run_cycle()
+        except Exception as exc:
+            db.event("system", "Worker error", f"{type(exc).__name__}: {exc}")
+            db.meta("status", "error")
+        time.sleep(max(5, int(os.getenv("CYCLE_MINUTES", "30"))) * 60)
 
 def start():
-    threading.Thread(target=loop,daemon=True,name="zero-to-profit-worker").start()
+    # Avoid accidentally starting two worker threads in the same process.
+    global _worker_started
+    if _worker_started:
+        return
+    _worker_started = True
+    threading.Thread(target=loop, daemon=True, name="zero-to-profit-worker").start()
 
+_worker_started = False
