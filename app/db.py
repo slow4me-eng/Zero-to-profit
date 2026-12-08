@@ -17,6 +17,51 @@ def conn():
     c.execute("PRAGMA busy_timeout=30000")
     return c
 
+def backup_database(retain=7):
+    """Create and verify a consistent SQLite snapshot on the persistent data disk."""
+    if not DB.exists():
+        return None
+    backup_dir = DB.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    destination = backup_dir / f"zero_to_profit_{stamp}.sqlite3"
+    temporary = destination.with_suffix(".sqlite3.tmp")
+    try:
+        with sqlite3.connect(DB, timeout=30) as source:
+            with sqlite3.connect(temporary, timeout=30) as target:
+                source.backup(target)
+                check = target.execute("PRAGMA integrity_check").fetchone()[0]
+                if check != "ok":
+                    raise sqlite3.DatabaseError(f"Backup integrity check failed: {check}")
+        temporary.replace(destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        destination.unlink(missing_ok=True)
+        raise
+    backups = sorted(backup_dir.glob("zero_to_profit_*.sqlite3"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in backups[max(1, int(retain)):]:
+        old.unlink(missing_ok=True)
+    return str(destination)
+
+
+def backup_if_due(interval_hours=24):
+    """Back up at most once per interval; failed backups remain visible to the worker."""
+    with conn() as c:
+        row = c.execute("SELECT value FROM meta WHERE key='last_backup_at'").fetchone()
+    if row:
+        try:
+            last = datetime.fromisoformat(row["value"])
+            if (datetime.now(timezone.utc) - last).total_seconds() < max(1, interval_hours) * 3600:
+                return None
+        except (TypeError, ValueError):
+            pass
+    path = backup_database()
+    if path:
+        meta("last_backup_at", now())
+        meta("last_backup_path", path)
+    return path
+
+
 def init():
     with conn() as c:
         c.executescript("""
