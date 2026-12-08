@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import time
 from typing import Any
 
 from google import genai
@@ -170,7 +169,24 @@ Return ONLY valid JSON with this exact structure:
 Use no more than 2 ideas per role. Do not repeat the same idea across roles. Omit code_improvement if there is no concrete, safe improvement.
 """
     try:
-        client = genai.Client(api_key=key)
+        # Gemini can return transient 503 capacity errors even when the key and
+        # request are valid. Configure bounded exponential retries and a longer
+        # timeout so one temporary capacity spike does not waste the whole cycle.
+        retry_options = types.HttpRetryOptions(
+            initial_delay=2.0,
+            attempts=5,
+            exp_base=2.0,
+            max_delay=30.0,
+            jitter=1.0,
+            http_status_codes=[408, 429, 500, 502, 503, 504],
+        )
+        client = genai.Client(
+            api_key=key,
+            http_options=types.HttpOptions(
+                timeout=120_000,
+                retry_options=retry_options,
+            ),
+        )
         response = client.models.generate_content(
             model=_model(),
             contents=prompt,
