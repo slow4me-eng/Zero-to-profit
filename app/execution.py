@@ -1,4 +1,5 @@
 """Safe opportunity-to-execution workflow. External actions always remain owner-controlled."""
+import ipaddress
 import json
 import re
 from urllib.parse import urlparse
@@ -37,8 +38,14 @@ def _safe_https_url(value):
     parsed=urlparse(str(value or "").strip())
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("Provide an official HTTPS source URL without embedded credentials.")
-    host=parsed.hostname.lower()
-    if host in {"localhost"} or host.endswith((".localhost",".local")) or re.match(r"^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)",host) or host=="::1":
+    host=parsed.hostname.lower().rstrip(".")
+    try:
+        address=ipaddress.ip_address(host)
+    except ValueError:
+        address=None
+    if ((address is not None and not address.is_global)
+        or host == "localhost"
+        or host.endswith((".localhost", ".local"))):
         raise ValueError("Private or local source URLs are not accepted.")
     return parsed.geturl()
 
