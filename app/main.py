@@ -41,6 +41,7 @@ form{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns
 <div class="two"><section class="card"><h2 class="section">Opportunity pipeline</h2><div id="opps"></div></section>
 <section class="card"><h2 class="section">Agent activity / memory</h2><div id="events"></div></section></div>
 <section class="card"><h2 class="section">Experiments & learning</h2><div id="experiments"></div></section>
+<section class="card"><h2 class="section">Long-term memory</h2><div id="memory"></div></section>
 <section class="card"><h2 class="section">Verified money ledger</h2><p class="muted">Only mark income or costs verified when they actually happened.</p>
 <form id="ledger"><select name="kind"><option value="income">Income</option><option value="cost">Cost</option></select><input name="amount" type="number" min="0.01" step="0.01" placeholder="EUR" required><input name="note" placeholder="What was it?" required><label><input type="checkbox" name="verified"> Verified</label><button class="btn">Record</button></form><div id="entries"></div></section>
 <section class="card"><h2 class="section">Self-improvement lab</h2><p class="muted">The agent records code improvement proposals for review. Live arbitrary code replacement is deliberately not enabled.</p><div id="code"></div></section>
@@ -52,7 +53,7 @@ status.textContent=m.status||'unknown';cycles.textContent=m.cycles||'0';income.t
 opps.innerHTML=d.opportunities.map(x=>`<div class="row"><b>${esc(x.title)}</b> <span class="tag">score ${x.score}/10</span><p>${esc(x.problem)}</p><p><b>Buyer:</b> ${esc(x.customer)}</p><p><b>Offer:</b> ${esc(x.offer)}</p><p><b>First step:</b> ${esc(x.first_step)}</p></div>`).join('')||'Waiting for first cycle.';
 events.innerHTML=d.events.map(x=>`<div class="row"><b>${esc(x.role)} · ${esc(x.title)}</b><p>${esc(x.body)}</p><small class="muted">${esc(x.ts)}</small></div>`).join('')||'No activity yet.';
 experiments.innerHTML=d.experiments.map(x=>`<div class="row"><b>${esc(x.hypothesis)}</b><p>${esc(x.action)} · Metric: ${esc(x.success_metric)}</p>${esc(x.outcome)}</div>`).join('')||'Next experiments appear in activity feed.';
-entries.innerHTML=d.ledger.map(x=>`<div class="row">${esc(x.kind)} €${Number(x.amount).toFixed(2)} · ${esc(x.note)} · ${x.verified?'verified':'unverified'}</div>`).join('');
+memory.textContent=(d.memory||[]).map(x=>x.category+': '+x.content).join(' | ')||'No saved memory yet.';\nentries.innerHTML=d.ledger.map(x=>`<div class="row">${esc(x.kind)} €${Number(x.amount).toFixed(2)} · ${esc(x.note)} · ${x.verified?'verified':'unverified'}</div>`).join('');
 code.innerHTML=d.code_proposals.map(x=>`<div class="row"><b>${esc(x.title)}</b><p>${esc(x.rationale)}</p><span class="tag">${esc(x.status)} · ${esc(x.test_result)}</span></div>`).join('')||'No code proposals yet.'}
 document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});e.target.reset();refresh()});
 refresh();setInterval(refresh,10000);
