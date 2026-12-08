@@ -1,11 +1,22 @@
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
-DB = Path("data/zero_to_profit.sqlite3")
-def now(): return datetime.now(timezone.utc).isoformat()
+
+# On Render this directory is backed by the service's persistent disk.
+# Locally it remains a normal project-relative data directory.
+DB = Path(__file__).resolve().parent.parent / "data" / "zero_to_profit.sqlite3"
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
 def conn():
     DB.parent.mkdir(parents=True, exist_ok=True)
-    c=sqlite3.connect(DB); c.row_factory=sqlite3.Row; return c
+    c = sqlite3.connect(DB, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")
+    c.execute("PRAGMA busy_timeout=30000")
+    return c
+
 def init():
     with conn() as c:
         c.executescript("""
@@ -15,36 +26,77 @@ def init():
         CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, ts TEXT, kind TEXT, amount REAL, note TEXT, verified INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS code_proposals(id INTEGER PRIMARY KEY, ts TEXT, title TEXT, rationale TEXT, patch TEXT, test_result TEXT DEFAULT 'not_run', status TEXT DEFAULT 'proposed');
+        CREATE TABLE IF NOT EXISTS memory(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, category TEXT NOT NULL, content TEXT NOT NULL, importance INTEGER NOT NULL DEFAULT 5);
+        CREATE INDEX IF NOT EXISTS idx_memory_category ON memory(category, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_opportunities_title ON opportunities(title COLLATE NOCASE);
         """)
         c.execute("INSERT OR IGNORE INTO meta VALUES('status','starting')")
         c.execute("INSERT OR IGNORE INTO meta VALUES('cycles','0')")
-def event(role,title,body):
-    with conn() as c: c.execute("INSERT INTO events(ts,role,title,body) VALUES(?,?,?,?)",(now(),role,title,body))
-def meta(k,v):
-    with conn() as c: c.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",(k,str(v)))
+
+def event(role, title, body):
+    with conn() as c:
+        c.execute("INSERT INTO events(ts,role,title,body) VALUES(?,?,?,?)", (now(), role, title, body))
+
+def meta(k, v):
+    with conn() as c:
+        c.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, str(v)))
+
+def remember(category, content, importance=5):
+    content = str(content or "").strip()
+    if not content:
+        return
+    with conn() as c:
+        exists = c.execute(
+            "SELECT id FROM memory WHERE category=? AND content=? ORDER BY id DESC LIMIT 1",
+            (str(category)[:80], content)
+        ).fetchone()
+        if exists:
+            c.execute("UPDATE memory SET ts=?, importance=? WHERE id=?",
+                      (now(), max(1, min(10, int(importance))), exists["id"]))
+        else:
+            c.execute("INSERT INTO memory(ts,category,content,importance) VALUES(?,?,?,?)",
+                      (now(), str(category)[:80], content[:4000], max(1, min(10, int(importance)))))
+        # Bound growth while retaining the most recent durable learning.
+        c.execute("DELETE FROM memory WHERE id NOT IN (SELECT id FROM memory ORDER BY importance DESC,id DESC LIMIT 500)")
+
 def add_opp(x):
+    title = str(x.get("title", "Untitled")).strip()[:180]
     with conn() as c:
-        c.execute("""INSERT INTO opportunities(ts,title,customer,problem,offer,first_step,score)
-        VALUES(?,?,?,?,?,?,?)""",(now(),x.get("title","Untitled"),x.get("customer",""),x.get("problem",""),
-        x.get("offer",""),x.get("first_step",""),max(1,min(10,int(x.get("score",5))))))
-def add_experiment(opp_id,hypothesis,action,metric):
+        existing = c.execute("SELECT id FROM opportunities WHERE title=? COLLATE NOCASE", (title,)).fetchone()
+        if existing:
+            return existing["id"]
+        cur = c.execute("""INSERT INTO opportunities(ts,title,customer,problem,offer,first_step,score)
+            VALUES(?,?,?,?,?,?,?)""",
+            (now(), title, x.get("customer", ""), x.get("problem", ""),
+             x.get("offer", ""), x.get("first_step", ""),
+             max(1, min(10, int(x.get("score", 5))))))
+        return cur.lastrowid
+
+def add_experiment(opp_id, hypothesis, action, metric):
     with conn() as c:
-        cur=c.execute("INSERT INTO experiments(ts,opportunity_id,hypothesis,action,success_metric) VALUES(?,?,?,?,?)",(now(),opp_id,hypothesis,action,metric))
+        cur = c.execute(
+            "INSERT INTO experiments(ts,opportunity_id,hypothesis,action,success_metric) VALUES(?,?,?,?,?)",
+            (now(), opp_id, hypothesis, action, metric)
+        )
         return cur.lastrowid
 
 def update_experiment_outcome(experiment_id, outcome):
     with conn() as c:
-        cur=c.execute("UPDATE experiments SET outcome=? WHERE id=?", (outcome, experiment_id))
+        cur = c.execute("UPDATE experiments SET outcome=? WHERE id=?", (outcome, experiment_id))
         return cur.rowcount
+
 def snapshot():
     with conn() as c:
-        rows=lambda q:[dict(r) for r in c.execute(q)]
-        m={r["key"]:r["value"] for r in c.execute("SELECT * FROM meta")}
-        income=c.execute("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind='income' AND verified=1").fetchone()["n"]
-        costs=c.execute("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind='cost' AND verified=1").fetchone()["n"]
-        return {"meta":m,"income":income,"costs":costs,"net":income-costs,
-        "events":rows("SELECT * FROM events ORDER BY id DESC LIMIT 60"),
-        "opportunities":rows("SELECT * FROM opportunities ORDER BY score DESC,id DESC LIMIT 40"),
-        "experiments":rows("SELECT * FROM experiments ORDER BY id DESC LIMIT 30"),
-        "ledger":rows("SELECT * FROM ledger ORDER BY id DESC LIMIT 30"),
-        "code_proposals":rows("SELECT * FROM code_proposals ORDER BY id DESC LIMIT 10")}
+        rows = lambda q: [dict(r) for r in c.execute(q)]
+        m = {r["key"]: r["value"] for r in c.execute("SELECT * FROM meta")}
+        income = c.execute("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind='income' AND verified=1").fetchone()["n"]
+        costs = c.execute("SELECT COALESCE(SUM(amount),0) n FROM ledger WHERE kind='cost' AND verified=1").fetchone()["n"]
+        return {
+            "meta": m, "income": income, "costs": costs, "net": income-costs,
+            "events": rows("SELECT * FROM events ORDER BY id DESC LIMIT 40"),
+            "opportunities": rows("SELECT * FROM opportunities ORDER BY score DESC,id DESC LIMIT 40"),
+            "experiments": rows("SELECT * FROM experiments ORDER BY id DESC LIMIT 40"),
+            "ledger": rows("SELECT * FROM ledger ORDER BY id DESC LIMIT 30"),
+            "code_proposals": rows("SELECT * FROM code_proposals ORDER BY id DESC LIMIT 10"),
+            "memory": rows("SELECT * FROM memory ORDER BY importance DESC,id DESC LIMIT 40")
+        }
