@@ -89,5 +89,39 @@ class ReserveAndReinvestmentTests(unittest.TestCase):
         self.assertEqual(state['reserve_balance'], 0)
         self.assertEqual(state['reinvestment_balance'], 0)
 
+
+class LegacyLedgerMigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.original_db = db.DB
+        db.DB = Path(self.temp.name) / "legacy.sqlite3"
+        db.init()
+        with db.conn() as c:
+            c.execute("DELETE FROM meta WHERE key='legacy_finance_migrated'")
+            c.execute("INSERT INTO ledger(ts,kind,amount,note,verified) VALUES(?,?,?,?,?)",
+                      ("2026-01-01T00:00:00+00:00", "income", 60, "Old payout", 1))
+            c.execute("INSERT INTO ledger(ts,kind,amount,note,verified) VALUES(?,?,?,?,?)",
+                      ("2026-01-02T00:00:00+00:00", "cost", 20, "Old growth spend", 1))
+            c.execute("INSERT INTO ledger(ts,kind,amount,note,verified) VALUES(?,?,?,?,?)",
+                      ("2026-01-03T00:00:00+00:00", "income", 60, "Old second payout", 1))
+    def tearDown(self):
+        db.DB = self.original_db
+        self.temp.cleanup()
+    def test_legacy_rows_are_replayed_growth_first_once(self):
+        db.init()
+        state = db.snapshot()
+        self.assertEqual(state["reserve_balance"], 100)
+        self.assertEqual(state["reinvestment_balance"], 0)
+        db.init()
+        state_again = db.snapshot()
+        self.assertEqual(state_again["reserve_balance"], 100)
+        self.assertEqual(state_again["reinvestment_balance"], 0)
+    def test_unverified_legacy_income_is_not_allocated(self):
+        with db.conn() as c:
+            c.execute("INSERT INTO ledger(ts,kind,amount,note,verified) VALUES(?,?,?,?,?)",
+                      ("2026-01-04T00:00:00+00:00", "income", 500, "Unverified", 0))
+        db.init()
+        self.assertEqual(db.snapshot()["reserve_balance"], 100)
+
 if __name__ == "__main__":
     unittest.main()
