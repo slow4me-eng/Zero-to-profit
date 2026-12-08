@@ -5,14 +5,14 @@ import urllib.request
 import time
 
 QUERIES = [
-    "official crypto airdrop testnet points campaign eligibility deadline 2026",
-    "official web3 bug bounty security bounty open submissions rewards",
-    "remote freelance AI evaluation data annotation jobs Bulgaria",
-    "remote freelance Bulgarian English translation transcription QA testing",
-    "official grants hackathons competitions prize pools individual applicants",
-    "legitimate cashback referral rewards signup bonuses Bulgaria EU terms",
-    "open source paid bounties contributor programs grants",
-    "paid research studies user testing platforms Bulgaria eligibility payout"
+    "official remote AI evaluator AI trainer paid tasks Bulgaria Europe application payout",
+    "official paid user testing research studies Bulgaria Europe participant payment",
+    "official remote freelance Bulgarian English translation transcription QA microtask jobs pay",
+    "official software testing crowdtesting paid tasks Bulgaria EU payout",
+    "official bug bounty programmes open scope payout rules beginner web security",
+    "official open source paid issues bounties contributor payouts",
+    "official crypto bug bounty and testnet reward programmes no deposit Bulgaria Europe",
+    "official crypto airdrop campaigns no deposit eligibility claim deadline 2026"
 ]
 
 def search_opportunities():
