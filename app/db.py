@@ -101,11 +101,19 @@ def record_financial_entry(kind, amount, note, verified=False):
         reinvestment = c.execute('SELECT COALESCE(SUM(reinvestment_delta),0) n FROM ledger').fetchone()['n']
         reserve_delta = reinvestment_delta = 0.0
         if verified and kind == 'income':
-            reserve_delta = min(amount, max(0.0, RESERVE_TARGET_EUR - reserve))
-            reinvestment_delta = amount - reserve_delta
+            # Before the reserve is funded, all verified cash remains growth
+            # capital. Once combined available capital reaches €100, lock
+            # exactly €100 and leave any surplus available for reinvestment.
+            reinvestment_delta = amount
+            available_after_income = reinvestment + reinvestment_delta
+            reserve_gap = max(0.0, RESERVE_TARGET_EUR - reserve)
+            reserve_delta = min(available_after_income, reserve_gap)
+            reinvestment_delta -= reserve_delta
         elif verified and kind == 'cost':
+            # Before the reserve is full, spending may use the growth pool.
+            # After it is full, only surplus reinvestment capital is spendable.
             if amount > reinvestment + 0.00001:
-                raise ValueError('Insufficient reinvestment funds; the €100 reserve is protected.')
+                raise ValueError('Insufficient growth/reinvestment funds; the protected reserve cannot be spent.')
             reinvestment_delta = -amount
         cur = c.execute('INSERT INTO ledger(ts,kind,amount,note,verified,reserve_delta,reinvestment_delta) VALUES(?,?,?,?,?,?,?)',
             (now(), kind, amount, str(note)[:1000], int(bool(verified)), reserve_delta, reinvestment_delta))
