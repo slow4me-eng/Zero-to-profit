@@ -27,7 +27,11 @@ def run_cycle():
             db.event(role, "Specialist research", body + "\n" + json.dumps(ideas, ensure_ascii=False))
             for idea in ideas[:int(os.getenv("MAX_OPPORTUNITIES", "5"))]:
                 if idea.get("title"):
-                    opp_id = db.add_opp(idea)
+                    enriched = dict(idea)
+                    details = ["Category: " + str(idea.get("category", "other")), "Payout: " + str(idea.get("estimated_payout", "unknown")), "Upfront cost: " + str(idea.get("upfront_cost", "unknown")), "Time to payout: " + str(idea.get("time_to_first_payout", "unknown")), "Eligibility: " + str(idea.get("eligibility", "verify")), "Risk: " + str(idea.get("risk", "unknown")), "Sources: " + ", ".join(idea.get("source_urls", [])[:5])]
+                    enriched["offer"] = str(idea.get("offer", "")) + "\n" + " | ".join(details)
+                    enriched["first_step"] = str(idea.get("first_step", ""))
+                    opp_id = db.add_opp(enriched)
                     db.remember("opportunity", json.dumps({
                         "id": opp_id, "title": idea.get("title"), "buyer": idea.get("customer"),
                         "problem": idea.get("problem"), "offer": idea.get("offer"),
