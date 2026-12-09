@@ -30,6 +30,7 @@ def score_opportunity(opportunity):
     combined = " ".join((offer, first_step, str(opportunity.get("problem") or ""))).lower()
     score = max(0, min(10, int(opportunity.get("score") or 0))) * 3
     reasons, gaps = [], []
+    hard_exclusion = False
 
     if _has_url(combined):
         score += 12
@@ -44,13 +45,14 @@ def score_opportunity(opportunity):
         reasons.append("research text mentions Bulgaria/EU or broad eligibility")
     elif any(term in eligibility for term in ("not eligible", "excluded", "unavailable in bulgaria")):
         score -= 80
+        hard_exclusion = True
         gaps.append("research text indicates geographic exclusion")
     else:
         score -= 8
         gaps.append("Bulgaria/EU eligibility not established")
 
     upfront = _field(offer, "Upfront cost").lower()
-    if any(term in upfront for term in ("0", "zero", "none", "no fee", "free")):
+    if re.search(r"\\b(?:0+(?:[.,]0+)?|zero|none|no fee|free)\\b", upfront):
         score += 15
         reasons.append("research text suggests no upfront cost")
     elif upfront:
@@ -100,12 +102,13 @@ def score_opportunity(opportunity):
 
     if any(term in combined for term in ("pay to unlock", "guaranteed profit", "send your seed phrase", "connect wallet to claim")):
         score -= 100
+        hard_exclusion = True
         gaps.append("contains a high-risk payment or wallet red flag")
 
     return {
         "score": max(-100, min(100, int(score))),
         "reasons": reasons,
         "gaps": gaps,
-        "is_excluded": score <= -50,
+        "is_excluded": hard_exclusion or score <= -50,
         "is_verified": False,
     }
