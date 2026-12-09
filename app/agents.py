@@ -93,7 +93,7 @@ def reproduction_readiness():
         existing_children = c.execute("SELECT COUNT(*) n FROM agents WHERE parent_id=?", (ROOT_ID,)).fetchone()["n"]
     required = SPAWN_MIN_NET_EUR + CHILD_STARTUP_BUDGET_EUR + MIN_PARENT_RETAINED_EUR
     return {
-        "eligible": realised >= required,
+        "eligible": realised >= required and existing_children == 0,
         "verified_growth_capital_eur": round(realised, 2),
         "minimum_required_eur": required,
         "child_startup_budget_eur": CHILD_STARTUP_BUDGET_EUR,
