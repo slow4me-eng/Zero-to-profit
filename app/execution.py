@@ -171,6 +171,8 @@ def update_task(task_id,status,note=""):
     note=str(note or "").strip()
     if status not in STATUSES: raise ValueError("Unknown task status.")
     if len(note)>3000: raise ValueError("Status note is too long.")
+    if status == "paid" and len(note) < 20:
+        raise ValueError("Payout evidence is required before marking a task paid. Add a receipt, transaction reference, or other verifiable proof.")
     with db.conn() as c:
         row=c.execute("SELECT * FROM execution_tasks WHERE id=?",(task_id,)).fetchone()
         if not row: return None
