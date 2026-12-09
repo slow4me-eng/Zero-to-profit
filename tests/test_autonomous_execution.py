@@ -21,7 +21,7 @@ class AutonomousExecutionTests(unittest.TestCase):
         task=execution.auto_prepare_best_task()
         self.assertIsNotNone(task)
         self.assertEqual(task["opportunity_id"],best)
-        self.assertEqual(task["status"],"prepared")
+        self.assertEqual(task["status"],"discovered")
         self.assertEqual(task["plan"]["official_source_url"],"https://example.org/paid-qa")
         self.assertFalse(task["plan"]["source_verified_by_agent"])
         self.assertEqual(len(execution.list_tasks()),1)
