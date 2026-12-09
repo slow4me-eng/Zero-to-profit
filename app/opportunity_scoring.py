@@ -40,13 +40,13 @@ def score_opportunity(opportunity):
         gaps.append("no HTTPS source URL")
 
     eligibility = _field(offer, "Eligibility").lower()
-    if any(term in eligibility for term in ("bulgaria", "european union", "eu-wide", "worldwide", "global")):
-        score += 18
-        reasons.append("research text mentions Bulgaria/EU or broad eligibility")
-    elif any(term in eligibility for term in ("not eligible", "excluded", "unavailable in bulgaria")):
+    if any(term in eligibility for term in ("not eligible", "excluded", "unavailable in bulgaria")):
         score -= 80
         hard_exclusion = True
         gaps.append("research text indicates geographic exclusion")
+    elif any(term in eligibility for term in ("bulgaria", "european union", "eu-wide", "worldwide", "global")):
+        score += 18
+        reasons.append("research text mentions Bulgaria/EU or broad eligibility")
     else:
         score -= 8
         gaps.append("Bulgaria/EU eligibility not established")
