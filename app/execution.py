@@ -176,8 +176,12 @@ def update_task(task_id,status,note=""):
         if not row: return None
         if status not in TRANSITIONS.get(row["status"],set()) and status!=row["status"]:
             raise ValueError(f"Invalid task transition: {row['status']} -> {status}.")
-        if status == "paid" and len(note) < 20:
-            raise ValueError("Payout evidence is required before marking a task paid. Add a receipt, transaction reference, or other verifiable proof.")
+        evidence_terms = ("receipt", "transaction", "bank statement", "payment confirmation",
+                          "payout id", "payout reference", "reference", "screenshot",
+                          "wise", "paypal", "stripe", "revolut", "invoice")
+        has_evidence_marker = any(term in note.lower() for term in evidence_terms)
+        if status == "paid" and (len(note) < 20 or not has_evidence_marker):
+            raise ValueError("Payout evidence is required before marking a task paid. Add a receipt, transaction reference, payment confirmation, or other verifiable proof.")
         c.execute("UPDATE execution_tasks SET status=?,updated_at=?,status_note=? WHERE id=?",
           (status,db.now(),note,task_id))
         return _task_dict(c.execute("SELECT * FROM execution_tasks WHERE id=?",(task_id,)).fetchone())
