@@ -59,6 +59,18 @@ class ExecutionWorkflowTests(unittest.TestCase):
             execution.update_task(task["id"],"paid","")
         changed=execution.update_task(task["id"],"awaiting_user","Owner review required")
         self.assertEqual(changed["status"],"awaiting_user")
+        changed=execution.update_task(task["id"],"submitted","Submitted through the official programme portal.")
+        self.assertEqual(changed["status"],"submitted")
+        changed=execution.update_task(task["id"],"in_progress","Work accepted and started.")
+        self.assertEqual(changed["status"],"in_progress")
+        changed=execution.update_task(task["id"],"completed","Deliverable sent to the buyer.")
+        self.assertEqual(changed["status"],"completed")
+        with self.assertRaisesRegex(ValueError,"Payout evidence is required"):
+            execution.update_task(task["id"],"paid","")
+        with self.assertRaisesRegex(ValueError,"Payout evidence is required"):
+            execution.update_task(task["id"],"paid","They said payment is coming.")
+        paid=execution.update_task(task["id"],"paid","Bank receipt reference TX-2026-123 confirms EUR 15.00 received.")
+        self.assertEqual(paid["status"],"paid")
 
 if __name__=="__main__":
     unittest.main()
