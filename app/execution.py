@@ -4,6 +4,7 @@ import json
 import re
 from urllib.parse import urlparse
 from . import db
+from .opportunity_scoring import score_opportunity
 
 STATUSES = {"discovered","verifying","verified","prepared","awaiting_user","submitted","in_progress","completed","paid","rejected","expired","blocked"}
 TRANSITIONS = {
@@ -122,9 +123,16 @@ def auto_prepare_best_task():
             SELECT 1 FROM execution_tasks t
             WHERE t.opportunity_id=o.id AND t.status NOT IN ('paid','rejected','expired')
           )
-          ORDER BY o.score DESC,o.id DESC LIMIT 50
+          ORDER BY o.id DESC LIMIT 100
         """).fetchall()
-        for opp in rows:
+        ranked=[]
+        for candidate in rows:
+            ranking=score_opportunity(dict(candidate))
+            if ranking["is_excluded"]:
+                continue
+            ranked.append((ranking["score"], candidate, ranking))
+        ranked.sort(key=lambda item:(item[0], int(item[1]["score"] or 0), int(item[1]["id"])), reverse=True)
+        for _, opp, ranking in ranked:
             text_blob=str(opp["first_step"] or "")+" "+str(opp["offer"] or "")
             urls=[token.strip(".,);]<>") for token in text_blob.split() if token.startswith("https://")]
             if not urls:
@@ -140,6 +148,7 @@ def auto_prepare_best_task():
             }
             plan=_make_plan(opp,verification)
             plan["source_verified_by_agent"]=False
+            plan["selection"]={"score":ranking["score"],"reasons":ranking["reasons"],"evidence_gaps":ranking["gaps"],"verified":False}
             plan["verification_state"]="unverified_research_lead"
             plan["next_action"]="Open the supplied source and inspect the official terms. No URL needs to be pasted into the dashboard."
             plan["checklist"]=[
@@ -153,8 +162,8 @@ def auto_prepare_best_task():
             now=db.now()
             cur=c.execute("""INSERT INTO execution_tasks(opportunity_id,created_at,updated_at,status,plan_json,status_note)
               VALUES(?,?,?,?,?,?)""",
-              (opp["id"],now,now,"prepared",json.dumps(plan,ensure_ascii=False),
-               "Automatically prepared from research; source and payout still need verification."))
+              (opp["id"],now,now,"discovered",json.dumps(plan,ensure_ascii=False),
+               "Ranked and captured from research; official source, eligibility and payout remain unverified."))
             row=c.execute("SELECT * FROM execution_tasks WHERE id=?",(cur.lastrowid,)).fetchone()
             return _task_dict(row)
     return None
