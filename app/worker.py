@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 from . import db
 from .brain import orchestrate
 from .research import search_opportunities
-from . import execution
+from . import execution, agents
 
 load_dotenv()
 _cycle_lock = threading.Lock()
@@ -139,6 +139,17 @@ def run_cycle():
         db.meta("worker_last_error", "")
         db.meta("worker_last_duration_seconds", round(time.time() - started, 2))
         db.meta("worker_heartbeat_at", db.now())
+        # Research activity is not revenue and is never counted as verified profit.
+        try:
+            agents.record_run("root", summary or "Completed earning-strategy cycle; no verified payout recorded.",
+                              outcome="completed", revenue_eur=0, cost_eur=0, evidence="")
+            gate = agents.reproduction_readiness()
+            if gate["eligible"]:
+                child = agents.reproduce("paid_work_scout")
+                db.event("agents", "Profitable agent reproduced",
+                         f"Created virtual child {child['id']} with €{child['startup_budget_eur']:.2f} earmarked budget. No wallet or transfer was created.")
+        except Exception as agent_error:
+            db.event("agents", "Agent economy update failed", f"{type(agent_error).__name__}: {agent_error}"[:1000])
         db.remember("system_state", f"Last completed research cycle: {cycle}; status: {'ai_limited' if failed else 'running'}.", importance=4)
         return {"ok": True, "cycle": cycle, "ai_limited": failed}
     finally:
