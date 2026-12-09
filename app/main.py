@@ -6,7 +6,7 @@ import uvicorn
 from dotenv import load_dotenv
 from . import db
 from .worker import start,run_cycle
-from . import execution
+from . import execution, agents
 load_dotenv()
 app=FastAPI(title="ZERO TO PROFIT")
 class LedgerEntry(BaseModel):
@@ -50,6 +50,7 @@ form{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns
 <div class="two"><section class="card"><h2 class="section">Opportunity pipeline</h2><div id="opps"></div></section>
 <section class="card"><h2 class="section">Agent activity / memory</h2><div id="events"></div></section></div>
 <section class="card"><h2 class="section">Experiments & learning</h2><div id="experiments"></div></section>
+<section class="card"><h2 class="section">Agent organism</h2><p class="muted">Persistent agent identity, specialist lineage and profit-gated reproduction. Wallet is intentionally unconnected until you choose to fund one.</p><div id="agents"></div></section>
 <section class="card"><h2 class="section">Execution desk</h2><p class="muted">One mission: reach €20 in verified starting capital, then reinvest profits to grow the pool. Prefer fast, legitimate paid work; crypto rewards are optional and speculative. The agent prepares work; you approve external actions.</p><div id="tasks"></div></section>
 <section class="card"><h2 class="section">Long-term memory</h2><div id="memory"></div></section>
 <section class="card"><h2 class="section">Verified money ledger</h2><p class="muted">The first milestone is €20 in verified net earnings. Reinvestment uses only the available capital shown above and requires your approval. Never record speculative token points as income.</p>
@@ -64,10 +65,12 @@ opps.innerHTML=d.opportunities.map(x=>`<div class="row"><b>${esc(x.title)}</b> <
 events.innerHTML=d.events.map(x=>`<div class="row"><b>${esc(x.role)} · ${esc(x.title)}</b><p>${esc(x.body)}</p><small class="muted">${esc(x.ts)}</small></div>`).join('')||'No activity yet.';
 experiments.innerHTML=d.experiments.map(x=>`<div class="row"><b>${esc(x.hypothesis)}</b><p>${esc(x.action)} · Metric: ${esc(x.success_metric)}</p>${esc(x.outcome)}</div>`).join('')||'Next experiments appear in activity feed.';
 await refreshTasks();
+await refreshAgents();
 memory.textContent=(d.memory||[]).map(x=>x.category+': '+x.content).join(' | ')||'No saved memory yet.';
 entries.innerHTML=d.ledger.map(x=>`<div class="row">${esc(x.kind)} €${Number(x.amount).toFixed(2)} · ${esc(x.note)} · ${x.verified?'verified':'unverified'}</div>`).join('');
 code.innerHTML=d.code_proposals.map(x=>`<div class="row"><b>${esc(x.title)}</b><p>${esc(x.rationale)}</p><span class="tag">${esc(x.status)} · ${esc(x.test_result)}</span></div>`).join('')||'No code proposals yet.'}
 document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);let r=await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});let result=await r.json();if(!r.ok)alert(result.detail||'Ledger error');else e.target.reset();refresh()});
+async function refreshAgents(){const r=await fetch("/api/agents");const d=await r.json();const a=d.agents||[];const gate=d.reproduction||{};document.getElementById("agents").innerHTML="<div class=\"row\"><b>Wallet:</b> Not connected - no funds at risk. <b>Reproduction:</b> "+(gate.eligible?"Eligible":"Not yet eligible")+"<p class=\"muted\">Verified growth capital: €"+Number(gate.verified_growth_capital_eur||0).toFixed(2)+" / €"+Number(gate.minimum_required_eur||0).toFixed(2)+" required before creating a child. Parent retains at least €"+Number(gate.parent_retained_minimum_eur||0).toFixed(2)+".</p></div>"+a.map(x=>"<div class=\"row\"><b>"+esc(x.id)+" · "+esc(x.role)+"</b><p>"+esc(x.mission)+"</p><small class=\"muted\">Generation "+x.reproduction_generation+" · Children "+x.children+" · Verified agent net €"+Number(x.verified_net_eur||0).toFixed(2)+" · Wallet "+esc(x.wallet_provider)+"</small></div>").join("");}
 async function refreshTasks(){const r=await fetch('/api/execution/tasks');const t=(await r.json()).tasks||[];document.getElementById('tasks').innerHTML=t.map(x=>'<div class="row"><b>#'+x.id+' · '+esc(x.plan.title)+'</b><p>Status: '+esc(x.status)+' · '+esc(x.status_note)+'</p><p><a href="'+esc(x.plan.official_source_url)+'" target="_blank" rel="noopener">Open source selected by agent</a></p><p>'+esc(x.plan.next_action||'Review the source and terms.')+'</p><ul>'+((x.plan.checklist||[]).map(s=>'<li>'+esc(s)+'</li>').join(''))+'</ul><p><b>'+esc(x.plan.draft.subject)+'</b></p><textarea id="draft'+x.id+'">'+esc(x.plan.draft.body)+'</textarea><label>Evidence / status note<input id="note'+x.id+'" placeholder="Add proof or progress"></label><p><button class="btn" onclick="taskStatus('+x.id+',\'awaiting_user\')">I approve this plan</button> <button class="btn" onclick="taskStatus('+x.id+',\'submitted\')">Mark submitted</button> <button class="btn" onclick="taskStatus('+x.id+',\'in_progress\')">In progress</button> <button class="btn" onclick="taskStatus('+x.id+',\'completed\')">Completed</button> <button class="btn" onclick="taskStatus('+x.id+',\'paid\')">Paid - evidence required</button></p><div class="feedback" id="taskfeedback'+x.id+'"></div></div>').join('')||'The agent has not prepared a task yet. It will do so automatically after a sourced opportunity is found.'}
 async function taskStatus(id,status){const note=document.getElementById('note'+id).value.trim();const feedback=document.getElementById('taskfeedback'+id);feedback.textContent='Saving…';const r=await fetch('/api/execution/tasks/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,note:note})});const d=await r.json();if(!r.ok){feedback.textContent=d.detail||'Update failed';return}feedback.textContent='Status saved.';await refresh()}
 refresh();setInterval(refresh,10000);
@@ -86,7 +89,7 @@ async def auth(request:Request,call_next):
         if not good: return JSONResponse({"detail":"Dashboard password required"},401,headers={"WWW-Authenticate":'Basic realm="ZERO TO PROFIT"'})
     return await call_next(request)
 @app.on_event("startup")
-def startup(): db.init(); execution.init(); start()
+def startup(): db.init(); execution.init(); agents.init(); start()
 @app.get("/",response_class=HTMLResponse)
 def home(): return PAGE
 @app.get("/health")
@@ -162,3 +165,8 @@ def update_execution_task(task_id:int,x:TaskStatus):
     if result is None: raise HTTPException(404,"Execution task not found")
     db.event("execution","Execution task updated",f"Task #{task_id} -> {x.status}: {x.note[:500]}")
     return {"ok":True,"task":result}
+
+
+@app.get("/api/agents")
+def agent_dashboard():
+    return agents.dashboard_state()
