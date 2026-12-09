@@ -52,7 +52,7 @@ def score_opportunity(opportunity):
         gaps.append("Bulgaria/EU eligibility not established")
 
     upfront = _field(offer, "Upfront cost").lower()
-    if re.search(r"\\b(?:0+(?:[.,]0+)?|zero|none|no fee|free)\\b", upfront):
+    if re.search(r"\b(?:0+(?:[.,]0+)?|zero|none|no fee|free)\b", upfront):
         score += 15
         reasons.append("research text suggests no upfront cost")
     elif upfront:
