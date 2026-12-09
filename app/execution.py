@@ -171,13 +171,13 @@ def update_task(task_id,status,note=""):
     note=str(note or "").strip()
     if status not in STATUSES: raise ValueError("Unknown task status.")
     if len(note)>3000: raise ValueError("Status note is too long.")
-    if status == "paid" and len(note) < 20:
-        raise ValueError("Payout evidence is required before marking a task paid. Add a receipt, transaction reference, or other verifiable proof.")
     with db.conn() as c:
         row=c.execute("SELECT * FROM execution_tasks WHERE id=?",(task_id,)).fetchone()
         if not row: return None
         if status not in TRANSITIONS.get(row["status"],set()) and status!=row["status"]:
             raise ValueError(f"Invalid task transition: {row['status']} -> {status}.")
+        if status == "paid" and len(note) < 20:
+            raise ValueError("Payout evidence is required before marking a task paid. Add a receipt, transaction reference, or other verifiable proof.")
         c.execute("UPDATE execution_tasks SET status=?,updated_at=?,status_note=? WHERE id=?",
           (status,db.now(),note,task_id))
         return _task_dict(c.execute("SELECT * FROM execution_tasks WHERE id=?",(task_id,)).fetchone())
