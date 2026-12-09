@@ -116,13 +116,13 @@ def run_cycle():
                     "hypothesis": hypothesis, "action": next_action, "metric": metric
                 }, ensure_ascii=False), importance=10)
 
-        # Every cycle attempts to turn the strongest sourced opportunity into a prepared task.
+        # Every cycle ranks sourced opportunities and captures the strongest safe lead for review.
         # This is automatic discovery and preparation, not external submission or payout verification.
         try:
             task = execution.auto_prepare_best_task()
             if task:
-                db.event("execution", "Automatically prepared next earning task",
-                         f"Task #{task['id']}: {task['plan']['title']}. Source and payout remain unverified; owner approval required before external action.")
+                db.event("execution", "Ranked next earning lead",
+                         f"Task #{task['id']}: {task['plan']['title']}. Ranking is heuristic; source, eligibility and payout remain unverified.")
         except Exception as execution_error:
             db.event("execution", "Automatic task preparation failed", f"{type(execution_error).__name__}: {execution_error}"[:1000])
 
