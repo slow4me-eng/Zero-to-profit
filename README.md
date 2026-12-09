@@ -1,4 +1,4 @@
-# ZERO TO PROFIT — autonomous revenue research platform
+# ZERO TO PROFIT — autonomous earning agent foundation
 
 A deployable FastAPI application that runs a scheduled AI research worker, stores
 opportunities and experiments in SQLite, and exposes a mobile-friendly dashboard.
@@ -47,7 +47,7 @@ deploy publicly without setting a strong dashboard password.
 ## API
 - `GET /` — dashboard
 - `GET /health` — health check
-- `GET /api/state` — dashboard state
+- `GET /api/state` — dashboard state\n- `GET /api/agents` — agent identities, lineage and reproduction readiness
 - `POST /api/run-cycle` — trigger a research cycle
 - `POST /api/experiments` — create an experiment for an opportunity
 - `POST /api/experiments/{id}/outcome` — record an experiment outcome
