@@ -113,12 +113,9 @@ def init():
                       ("Historical verified ledger replayed chronologically; any legacy cost exceeding available growth capital was not allocated against the protected reserve.",))
 
 
-        # Remove the old arbitrary €100 lock: all verified net capital remains
-        # in the growth pool for the user's €20 first milestone and later compounding.
-        unlocked = c.execute("SELECT value FROM meta WHERE key='legacy_reserve_unlocked'").fetchone()
-        if not unlocked:
-            c.execute("UPDATE ledger SET reinvestment_delta=reinvestment_delta+reserve_delta,reserve_delta=0")
-            c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_reserve_unlocked','1')")
+        # Historical reserve allocations are retained as recorded. New verified
+        # income follows the €100 protected-reserve policy below.
+        c.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('reserve_policy_version','100_eur_protected')")
 
 def event(role, title, body):
     with conn() as c:
@@ -172,7 +169,7 @@ def update_experiment_outcome(experiment_id, outcome):
         cur = c.execute("UPDATE experiments SET outcome=? WHERE id=?", (outcome, experiment_id))
         return cur.rowcount
 
-RESERVE_TARGET_EUR = 0.0
+RESERVE_TARGET_EUR = 100.0
 
 def record_financial_entry(kind, amount, note, verified=False):
     amount = round(float(amount), 2)
