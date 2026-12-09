@@ -47,12 +47,18 @@ class GrowthPoolTests(unittest.TestCase):
     def tearDown(self):
         db.DB = self.original_db
         self.temp.cleanup()
-    def test_all_verified_income_remains_available_for_growth(self):
+    def test_first_20_eur_remains_growth_capital_until_reserve_is_full(self):
+        db.record_financial_entry('income', 20, 'First payout', True)
+        state = db.snapshot()
+        self.assertEqual(state['reserve_balance'], 0)
+        self.assertEqual(state['reinvestment_balance'], 20)
+
+    def test_100_eur_reserve_is_protected_and_surplus_remains_growth(self):
         db.record_financial_entry('income', 20, 'First payout', True)
         db.record_financial_entry('income', 140, 'Second payout', True)
         state = db.snapshot()
-        self.assertEqual(state['reserve_balance'], 0)
-        self.assertEqual(state['reinvestment_balance'], 160)
+        self.assertEqual(state['reserve_balance'], 100)
+        self.assertEqual(state['reinvestment_balance'], 60)
     def test_cost_reduces_growth_pool_only(self):
         db.record_financial_entry('income', 20, 'First payout', True)
         db.record_financial_entry('cost', 5, 'Approved spend', True)
