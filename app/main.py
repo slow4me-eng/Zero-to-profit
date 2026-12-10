@@ -98,7 +98,7 @@ async function verifyAndPrepare(id){
  if(!r.ok){feedback.textContent=d.detail||'Preparation failed';return}
  feedback.textContent='Verified and prepared for review.';await refreshTasks();
 }
-async function taskStatus(id,status){const note=document.getElementById('note'+id).value.trim();const feedback=document.getElementById('taskfeedback'+id);feedback.textContent='Saving…';const r=await fetch('/api/execution/tasks/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,note:note})});const d=await r.json();if(!r.ok){feedback.textContent=d.detail||'Update failed';return}feedback.textContent='Status saved.';await refresh()}
+async function taskStatus(id,status){const note=document.getElementById('note'+id).value.trim();const feedback=document.getElementById('taskfeedback'+id);feedback.textContent='Saving…';if(status==='awaiting_user'){const draft=document.getElementById('draft'+id);const subject=draft?.previousElementSibling?.textContent||'Application / participation enquiry';const body=draft?.value||'';const saved=await fetch('/api/execution/tasks/'+id+'/draft',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:subject,body:body})});const savedData=await saved.json();if(!saved.ok){feedback.textContent=savedData.detail||'Draft save failed';return}}const r=await fetch('/api/execution/tasks/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,note:note})});const d=await r.json();if(!r.ok){feedback.textContent=d.detail||'Update failed';return}feedback.textContent='Status saved.';await refresh()}
 refresh();setInterval(refresh,10000);
 </script></body></html>"""
 @app.middleware("http")
