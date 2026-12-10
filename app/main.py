@@ -44,16 +44,16 @@ form{display:flex;gap:8px;flex-wrap:wrap}.two{display:grid;grid-template-columns
 <div class="card"><div class="muted">RESEARCH CYCLES</div><div class="metric" id="cycles">0</div></div>
 <div class="card"><div class="muted">VERIFIED INCOME</div><div class="metric" id="income">€0</div></div>
 <div class="card"><div class="muted">VERIFIED NET</div><div class="metric" id="net">€0</div></div>
-<div class="card"><div class="muted">FIRST €20 TARGET</div><div class="metric" id="reserve">€0 / €20</div></div>
+<div class="card"><div class="muted">FIRST EARNINGS MILESTONE</div><div class="metric" id="reserve">€0 / €20</div></div>
 <div class="card"><div class="muted">AVAILABLE TO REINVEST</div><div class="metric" id="reinvest">€0</div></div>
 </div>
 <div class="two"><section class="card"><h2 class="section">Opportunity pipeline</h2><div id="opps"></div></section>
 <section class="card"><h2 class="section">Agent activity / memory</h2><div id="events"></div></section></div>
 <section class="card"><h2 class="section">Experiments & learning</h2><div id="experiments"></div></section>
 <section class="card"><h2 class="section">Agent organism</h2><p class="muted">Persistent agent identity, specialist lineage and profit-gated reproduction. Wallet is intentionally unconnected until you choose to fund one.</p><div id="agents"></div></section>
-<section class="card"><h2 class="section">Execution desk</h2><p class="muted">One mission: reach €20 in verified starting capital, then reinvest profits to grow the pool. Prefer fast, legitimate paid work; crypto rewards are optional and speculative. The agent prepares work; you approve external actions.</p><div id="tasks"></div></section>
+<section class="card"><h2 class="section">Execution desk</h2><p class="muted">One mission: earn verified money and grow total net capital. No protected reserve or locked balance. Prefer fast, legitimate paid work; crypto rewards are optional and speculative. The agent prepares work; you approve external actions.</p><div id="tasks"></div></section>
 <section class="card"><h2 class="section">Long-term memory</h2><div id="memory"></div></section>
-<section class="card"><h2 class="section">Verified money ledger</h2><p class="muted">The first milestone is €20 in verified net earnings. Reinvestment uses only the available capital shown above and requires your approval. Never record speculative token points as income.</p>
+<section class="card"><h2 class="section">Verified money ledger</h2><p class="muted">The first milestone is €20 in verified net earnings. All verified net earnings remain available capital - nothing is reserved or locked. Never record speculative token points as income.</p>
 <form id="ledger"><select name="kind"><option value="income">Income</option><option value="cost">Cost</option></select><input name="amount" type="number" min="0.01" step="0.01" placeholder="EUR" required><input name="note" placeholder="What was it?" required><label><input type="checkbox" name="verified"> Verified</label><button class="btn">Record</button></form><div id="entries"></div><p class="muted">Only record money actually received. Keep evidence of payouts and fees.</p></section>
 <section class="card"><h2 class="section">Self-improvement lab</h2><p class="muted">The agent records code improvement proposals for review. Live arbitrary code replacement is deliberately not enabled.</p><div id="code"></div></section>
 <div class="muted">No earnings are implied by research reports. Hosting uptime and model API availability depend on your provider and plan.</div>
@@ -71,7 +71,30 @@ entries.innerHTML=d.ledger.map(x=>`<div class="row">${esc(x.kind)} €${Number(x
 code.innerHTML=d.code_proposals.map(x=>`<div class="row"><b>${esc(x.title)}</b><p>${esc(x.rationale)}</p><span class="tag">${esc(x.status)} · ${esc(x.test_result)}</span></div>`).join('')||'No code proposals yet.'}
 document.getElementById('ledger').addEventListener('submit',async e=>{e.preventDefault();let f=new FormData(e.target);let r=await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:f.get('kind'),amount:Number(f.get('amount')),note:f.get('note'),verified:f.has('verified')})});let result=await r.json();if(!r.ok)alert(result.detail||'Ledger error');else e.target.reset();refresh()});
 async function refreshAgents(){const r=await fetch("/api/agents");const d=await r.json();const a=d.agents||[];const gate=d.reproduction||{};document.getElementById("agents").innerHTML="<div class=\"row\"><b>Wallet:</b> Not connected - no funds at risk. <b>Reproduction:</b> "+(gate.eligible?"Eligible":"Not yet eligible")+"<p class=\"muted\">Verified growth capital: €"+Number(gate.verified_growth_capital_eur||0).toFixed(2)+" / €"+Number(gate.minimum_required_eur||0).toFixed(2)+" required before creating a child. Parent retains at least €"+Number(gate.parent_retained_minimum_eur||0).toFixed(2)+".</p></div>"+a.map(x=>"<div class=\"row\"><b>"+esc(x.id)+" · "+esc(x.role)+"</b><p>"+esc(x.mission)+"</p><small class=\"muted\">Generation "+x.reproduction_generation+" · Children "+x.children+" · Verified agent net €"+Number(x.verified_net_eur||0).toFixed(2)+" · Wallet "+esc(x.wallet_provider)+"</small></div>").join("");}
-async function refreshTasks(){const r=await fetch('/api/execution/tasks');const t=(await r.json()).tasks||[];document.getElementById('tasks').innerHTML=t.map(x=>'<div class="row"><b>#'+x.id+' · '+esc(x.plan.title)+'</b><p>Status: '+esc(x.status)+' · '+esc(x.status_note)+'</p><p><a href="'+esc(x.plan.official_source_url)+'" target="_blank" rel="noopener">Open source selected by agent</a></p><p>'+esc(x.plan.next_action||'Review the source and terms.')+'</p><ul>'+((x.plan.checklist||[]).map(s=>'<li>'+esc(s)+'</li>').join(''))+'</ul><p><b>'+esc(x.plan.draft.subject)+'</b></p><textarea id="draft'+x.id+'">'+esc(x.plan.draft.body)+'</textarea><label>Evidence / status note<input id="note'+x.id+'" placeholder="Add proof or progress"></label><p><button class="btn" onclick="taskStatus('+x.id+',\'awaiting_user\')">I approve this plan</button> <button class="btn" onclick="taskStatus('+x.id+',\'submitted\')">Mark submitted</button> <button class="btn" onclick="taskStatus('+x.id+',\'in_progress\')">In progress</button> <button class="btn" onclick="taskStatus('+x.id+',\'completed\')">Completed</button> <button class="btn" onclick="taskStatus('+x.id+',\'paid\')">Paid - evidence required</button></p><div class="feedback" id="taskfeedback'+x.id+'"></div></div>').join('')||'The agent has not prepared a task yet. It will do so automatically after a sourced opportunity is found.'}
+async function refreshTasks(){
+ const r=await fetch('/api/execution/tasks');const t=(await r.json()).tasks||[];
+ document.getElementById('tasks').innerHTML=t.map(x=>{
+  const p=x.plan||{};let controls='';
+  if(x.status==='discovered'){
+   controls='<p><b>Verify this lead before preparation</b></p><label>Official source URL<input id="verifyurl'+x.id+'" value="'+esc(p.official_source_url||'')+'" placeholder="https://official-site.example" style="width:100%"></label><label>What you checked - active programme, Bulgaria eligibility, payout, costs and deadline<textarea id="verifynote'+x.id+'" placeholder="Describe what the official source confirms. At least 20 characters."></textarea></label><button class="btn" onclick="verifyAndPrepare('+x.id+')">Save verification and prepare work</button>';
+  }else if(x.status==='prepared'){controls='<button class="btn" onclick="taskStatus('+x.id+',\'awaiting_user\')">Approve plan for submission</button>';}
+  else if(x.status==='awaiting_user'){controls='<button class="btn" onclick="taskStatus('+x.id+',\'submitted\')">Mark submitted</button>';}
+  else if(x.status==='submitted'){controls='<button class="btn" onclick="taskStatus('+x.id+',\'in_progress\')">Mark in progress</button>';}
+  else if(x.status==='in_progress'){controls='<button class="btn" onclick="taskStatus('+x.id+',\'completed\')">Mark completed</button>';}
+  else if(x.status==='completed'){controls='<button class="btn" onclick="taskStatus('+x.id+',\'paid\')">Mark paid - evidence required</button>';}
+  return '<div class="row"><b>#'+x.id+' · '+esc(p.title)+'</b><p>Status: '+esc(x.status)+' · '+esc(x.status_note)+'</p><p><a href="'+esc(p.official_source_url)+'" target="_blank" rel="noopener">Open source selected by agent</a></p><p>'+esc(p.next_action||'Review the source and terms.')+'</p><ul>'+((p.checklist||[]).map(s=>'<li>'+esc(s)+'</li>').join(''))+'</ul>'+(p.draft?'<p><b>'+esc(p.draft.subject)+'</b></p><textarea id="draft'+x.id+'">'+esc(p.draft.body)+'</textarea>':'')+'<label>Evidence / status note<input id="note'+x.id+'" placeholder="Add proof or progress"></label><p>'+controls+'</p><div class="feedback" id="taskfeedback'+x.id+'"></div></div>';
+ }).join('')||'The agent has not found a sourced earning lead yet. It will capture one automatically after research.';
+}
+async function verifyAndPrepare(id){
+ const feedback=document.getElementById('taskfeedback'+id);feedback.textContent='Saving verification…';
+ const official_source_url=document.getElementById('verifyurl'+id).value.trim();
+ const verification_notes=document.getElementById('verifynote'+id).value.trim();
+ let r=await fetch('/api/opportunities/'+id+'/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({official_source_url,verification_notes})});
+ let d=await r.json();if(!r.ok){feedback.textContent=d.detail||'Verification failed';return}
+ r=await fetch('/api/opportunities/'+id+'/prepare',{method:'POST'});d=await r.json();
+ if(!r.ok){feedback.textContent=d.detail||'Preparation failed';return}
+ feedback.textContent='Verified and prepared for review.';await refreshTasks();
+}
 async function taskStatus(id,status){const note=document.getElementById('note'+id).value.trim();const feedback=document.getElementById('taskfeedback'+id);feedback.textContent='Saving…';const r=await fetch('/api/execution/tasks/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,note:note})});const d=await r.json();if(!r.ok){feedback.textContent=d.detail||'Update failed';return}feedback.textContent='Status saved.';await refresh()}
 refresh();setInterval(refresh,10000);
 </script></body></html>"""
