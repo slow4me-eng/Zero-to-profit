@@ -22,6 +22,9 @@ class OpportunityVerification(BaseModel):
 class TaskStatus(BaseModel):
     status:str
     note:str=""
+class TaskDraft(BaseModel):
+    subject:str
+    body:str
 class ExperimentEntry(BaseModel):
     opportunity_id:int
     hypothesis:str
@@ -95,7 +98,7 @@ async function verifyAndPrepare(id){
  if(!r.ok){feedback.textContent=d.detail||'Preparation failed';return}
  feedback.textContent='Verified and prepared for review.';await refreshTasks();
 }
-async function taskStatus(id,status){const note=document.getElementById('note'+id).value.trim();const feedback=document.getElementById('taskfeedback'+id);feedback.textContent='Saving…';const r=await fetch('/api/execution/tasks/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,note:note})});const d=await r.json();if(!r.ok){feedback.textContent=d.detail||'Update failed';return}feedback.textContent='Status saved.';await refresh()}
+async function taskStatus(id,status){const note=document.getElementById('note'+id).value.trim();const feedback=document.getElementById('taskfeedback'+id);feedback.textContent='Saving…';if(status==='awaiting_user'){const draft=document.getElementById('draft'+id);const subject=draft?.previousElementSibling?.textContent||'Application / participation enquiry';const body=draft?.value||'';const saved=await fetch('/api/execution/tasks/'+id+'/draft',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:subject,body:body})});const savedData=await saved.json();if(!saved.ok){feedback.textContent=savedData.detail||'Draft save failed';return}}const r=await fetch('/api/execution/tasks/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,note:note})});const d=await r.json();if(!r.ok){feedback.textContent=d.detail||'Update failed';return}feedback.textContent='Status saved.';await refresh()}
 refresh();setInterval(refresh,10000);
 </script></body></html>"""
 @app.middleware("http")
@@ -177,6 +180,17 @@ def prepare_opportunity(opportunity_id:int):
         raise HTTPException(400,str(exc))
     if result is None: raise HTTPException(404,"Opportunity not found")
     db.event("execution","Execution task prepared",f"Task #{result['id']} prepared for opportunity #{opportunity_id}; awaiting owner review")
+    return {"ok":True,"task":result}
+
+
+@app.patch("/api/execution/tasks/{task_id}/draft")
+def update_execution_draft(task_id:int,x:TaskDraft):
+    try:
+        result=execution.update_task_draft(task_id,x.subject,x.body)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+    if result is None: raise HTTPException(404,"Execution task not found")
+    db.event("execution","Task draft edited",f"Task #{task_id}: owner edited draft before approval")
     return {"ok":True,"task":result}
 
 @app.patch("/api/execution/tasks/{task_id}")

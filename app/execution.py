@@ -194,3 +194,25 @@ def update_task(task_id,status,note=""):
         c.execute("UPDATE execution_tasks SET status=?,updated_at=?,status_note=? WHERE id=?",
           (status,db.now(),note,task_id))
         return _task_dict(c.execute("SELECT * FROM execution_tasks WHERE id=?",(task_id,)).fetchone())
+
+
+def update_task_draft(task_id, subject, body):
+    """Persist an edited draft before owner approval; freeze it after approval."""
+    subject=str(subject or "").strip()
+    body=str(body or "").strip()
+    if not subject or not body:
+        raise ValueError("Draft subject and body are required.")
+    if len(subject)>200 or len(body)>12000:
+        raise ValueError("Draft is too long.")
+    with db.conn() as c:
+        row=c.execute("SELECT * FROM execution_tasks WHERE id=?",(task_id,)).fetchone()
+        if not row:
+            return None
+        if row["status"] != "prepared":
+            raise ValueError("Drafts can only be edited while a task is prepared and awaiting review.")
+        plan=json.loads(row["plan_json"])
+        plan["draft"]={"subject":subject,"body":body}
+        c.execute("UPDATE execution_tasks SET plan_json=?,updated_at=? WHERE id=?",
+                  (json.dumps(plan,ensure_ascii=False),db.now(),task_id))
+        return _task_dict(c.execute("SELECT * FROM execution_tasks WHERE id=?",(task_id,)).fetchone())
+

@@ -72,5 +72,23 @@ class ExecutionWorkflowTests(unittest.TestCase):
         paid=execution.update_task(task["id"],"paid","Bank receipt reference TX-2026-123 confirms EUR 15.00 received.")
         self.assertEqual(paid["status"],"paid")
 
+    def test_owner_edits_draft_before_approval_and_it_is_frozen_afterwards(self):
+        execution.verify_opportunity(self.opp_id,"https://example.org/program","Checked active programme, Bulgaria eligibility, payout terms, no upfront fee and current deadline.")
+        task=execution.prepare_task(self.opp_id)
+        edited=execution.update_task_draft(task["id"],"QA application","I can test the programme and provide a detailed reproducible report.")
+        self.assertEqual(edited["plan"]["draft"]["subject"],"QA application")
+        self.assertIn("reproducible report",edited["plan"]["draft"]["body"])
+        execution.update_task(task["id"],"awaiting_user","Owner approved exact draft")
+        with self.assertRaisesRegex(ValueError,"only be edited"):
+            execution.update_task_draft(task["id"],"Changed after approval","This should be rejected.")
+
+    def test_draft_rejects_empty_or_oversized_content(self):
+        execution.verify_opportunity(self.opp_id,"https://example.org/program","Checked active programme, Bulgaria eligibility, payout terms, no upfront fee and current deadline.")
+        task=execution.prepare_task(self.opp_id)
+        with self.assertRaisesRegex(ValueError,"required"):
+            execution.update_task_draft(task["id"],"","")
+        with self.assertRaisesRegex(ValueError,"too long"):
+            execution.update_task_draft(task["id"],"x"*201,"body")
+
 if __name__=="__main__":
     unittest.main()
