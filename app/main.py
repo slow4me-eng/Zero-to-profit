@@ -6,7 +6,7 @@ import uvicorn
 from dotenv import load_dotenv
 from . import db
 from .worker import start,run_cycle
-from . import execution, agents
+from . import execution, agents, workpacks
 load_dotenv()
 app=FastAPI(title="ZERO TO PROFIT")
 class LedgerEntry(BaseModel):
@@ -115,7 +115,7 @@ async def auth(request:Request,call_next):
         if not good: return JSONResponse({"detail":"Dashboard password required"},401,headers={"WWW-Authenticate":'Basic realm="ZERO TO PROFIT"'})
     return await call_next(request)
 @app.on_event("startup")
-def startup(): db.init(); execution.init(); agents.init(); start()
+def startup(): db.init(); execution.init(); agents.init(); workpacks.init(); start()
 @app.get("/",response_class=HTMLResponse)
 def home(): return PAGE
 @app.get("/health")
@@ -207,3 +207,10 @@ def update_execution_task(task_id:int,x:TaskStatus):
 @app.get("/api/agents")
 def agent_dashboard():
     return agents.dashboard_state()
+
+
+@app.get("/api/execution/tasks/{task_id}/workpack")
+def execution_workpack(task_id:int):
+    artifact=workpacks.get_artifact(task_id)
+    if artifact is None: raise HTTPException(404,"No work product has been prepared for this task")
+    return {"ok":True,"artifact":artifact}

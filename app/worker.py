@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 from . import db
 from .brain import orchestrate
 from .research import search_opportunities
-from . import execution, agents
+from . import execution, agents, workpacks
 
 load_dotenv()
 _cycle_lock = threading.Lock()
@@ -121,6 +121,10 @@ def run_cycle():
         try:
             task = execution.auto_prepare_best_task()
             if task:
+                artifact = workpacks.prepare_for_task(task)
+                if artifact:
+                    db.event("execution", "Autonomous work product prepared",
+                             "Task #{}: created {} draft #{}. No external testing or submission is claimed.".format(task['id'], artifact['kind'], artifact['id']))
                 db.event("execution", "Ranked next earning lead",
                          f"Task #{task['id']}: {task['plan']['title']}. Ranking is heuristic; source, eligibility and payout remain unverified.")
         except Exception as execution_error:
